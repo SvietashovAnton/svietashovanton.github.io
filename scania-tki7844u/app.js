@@ -1,12 +1,27 @@
-/* Бортовой журнал Scania TKI7844U (водитель Андрей) — калькулятор ставки, месячный план, журнал рейсов и диаграммы.
+/* Бортовой журнал (несколько автомобилей) — калькулятор ставки, месячный план, журнал рейсов и диаграммы.
    Логика повторяет формулы рабочей книги Excel (листы «Калькулятор», «Месяц», «Рейсы», «Диаграммы», «ТО и ремонты»). */
 (function () {
   'use strict';
 
-  // Приложение ведётся для одного автомобиля и одного водителя: данные хранятся под отдельным ключом.
-  const VEHICLE = 'Scania TKI7844U', DRIVER = 'Андрей';
-  const STORE_KEY = 'logbook-scania-TKI7844U-v1';
+  // У каждого автомобиля свой журнал: настройки месяца, калькулятор, рейсы, ТО и тарифы хранятся отдельно.
+  const REGISTRY_KEY = 'logbook-vehicles-v1';
   const OLD_STORE_KEY = 'trip-rate-calculator-v1';
+  const DEFAULT_VEHICLE = { id: 'scania-TKI7844U', brand: 'Scania', plate: 'TKI7844U', driver: 'Андрей' };
+  const vehKey = id => 'logbook-' + id + '-v1';
+  const vehicleLabel = v => [v.brand, v.plate].filter(Boolean).join(' ') || 'Без названия';
+  function loadRegistry() {
+    try {
+      const r = JSON.parse(localStorage.getItem(REGISTRY_KEY) || 'null');
+      if (r && Array.isArray(r.vehicles) && r.vehicles.length) {
+        if (!r.vehicles.some(v => v.id === r.current)) r.current = r.vehicles[0].id;
+        return r;
+      }
+    } catch (e) { /* хранилище недоступно */ }
+    return { vehicles: [Object.assign({}, DEFAULT_VEHICLE)], current: DEFAULT_VEHICLE.id };
+  }
+  function saveRegistry() { try { localStorage.setItem(REGISTRY_KEY, JSON.stringify(registry)); } catch (e) { /* ignore */ } }
+  let registry = loadRegistry();
+  let VEH = registry.vehicles.find(v => v.id === registry.current);
 
   // ---------- Округление как в Excel ----------
   const EPS = 1e-9;
@@ -95,14 +110,31 @@
     ];
   }
 
-  let state = load();
-  function load() {
+  let state = load(VEH.id);
+  function load(id) {
     try {
-      let raw = localStorage.getItem(STORE_KEY);
-      if (!raw) { raw = localStorage.getItem(OLD_STORE_KEY); if (raw) localStorage.setItem(STORE_KEY, raw); }
+      let raw = localStorage.getItem(vehKey(id));
+      if (!raw && id === DEFAULT_VEHICLE.id) { raw = localStorage.getItem(OLD_STORE_KEY); if (raw) localStorage.setItem(vehKey(id), raw); }
       if (raw) { const s = JSON.parse(raw); return mergeDefaults(s); }
     } catch (e) { /* хранилище недоступно */ }
-    return defaultState();
+    return id === DEFAULT_VEHICLE.id ? defaultState() : emptyState();
+  }
+  // Новый автомобиль: без примеров рейсов и ТО
+  function emptyState(base) {
+    const d = defaultState();
+    d.trips = []; d.maint = []; d.isExample = false;
+    d.calc.title = ''; d.calc.route = [{ code: '', km: null, tollKm: null, manual: null }]; d.calc.bridges = []; d.calc.clientRate = null; d.calc.approachKm = null;
+    d.month.calcDate = todayISO(); d.month.initKmDate = monthStart(todayISO()); d.calc.date = todayISO();
+    d.month.paidDays = 0; d.month.freeDays = 0; d.month.days = +monthEnd(todayISO()).slice(8);
+    if (base) {
+      const keep = ['days', 'targetKm', 'driverDaily', 'plnRate', 'roadAvg', 'dieselL100', 'dieselPrice', 'adblueL100', 'adbluePrice'];
+      keep.forEach(k => { d.month[k] = base.month[k]; });
+      d.month.fixed = JSON.parse(JSON.stringify(base.month.fixed));
+      d.month.calcDate = base.month.calcDate; d.month.initKmDate = monthStart(base.month.calcDate || todayISO());
+      ['skonto', 'premium', 'margins', 'approachRate'].forEach(k => { d.calc[k] = JSON.parse(JSON.stringify(base.calc[k])); });
+      d.tariffs = JSON.parse(JSON.stringify(base.tariffs));
+    }
+    return d;
   }
   function mergeDefaults(s) {
     const d = defaultState();
@@ -119,7 +151,12 @@
   let saveTimer = null;
   function save() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }, 150);
+    const key = vehKey(VEH.id), data = state;
+    saveTimer = setTimeout(() => { saveTimer = null; try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) { /* ignore */ } }, 150);
+  }
+  function saveNow() {
+    clearTimeout(saveTimer); saveTimer = null;
+    try { localStorage.setItem(vehKey(VEH.id), JSON.stringify(state)); } catch (e) { /* ignore */ }
   }
 
   // ---------- Расчёт месяца (лист «Месяц» + итоги «Рейсы») ----------
@@ -459,6 +496,7 @@
     CR = computeCalc(state, MR);
     CH = computeCharts(state, MR);
     const cd = MR.calcDate;
+    renderVehicleHeader();
     $('hdr-month').textContent = cd ? MONTHS[+cd.slice(5, 7) - 1] + ' ' + cd.slice(0, 4) + ' · на ' + fmtDate(cd) : '';
     renderCalc(fromInput);
     renderMonth(fromInput);
@@ -770,7 +808,7 @@
     currentTab = tab;
     document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     document.querySelectorAll('section.view').forEach(s => { s.hidden = s.id !== 'view-' + tab; });
-    try { localStorage.setItem(STORE_KEY + ':tab', tab); } catch (e) { /* ignore */ }
+    try { localStorage.setItem('logbook-tab', tab); } catch (e) { /* ignore */ }
     if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
     if (tab === 'charts') renderCharts();
   }
@@ -831,7 +869,7 @@
       onSave(out); dlg.close();
     };
     $('fd-cancel').onclick = () => dlg.close();
-    if (onDelete) $('fd-del').onclick = () => { onDelete(); dlg.close(); };
+    if (onDelete) $('fd-del').onclick = () => { dlg.close(); onDelete(); };
     dlg.showModal();
   }
   function confirmBox(text, okLabel, onOk) {
@@ -897,7 +935,7 @@
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const rows = MR.trips.map(t => [fmtDate(t.date), q(t.no), q(t.route), f(t.routeKm), f(t.approachKm), f(t.totalKm), f(t.freight), f(isNum(t.skonto) ? t.skonto * 100 : null), f(t.receivable), f(t.ratePerKm), f(isNum(t.margin) ? t.margin * 100 : null), f(t.profit), f(t.costNoPrem), f(isNum(t.premium) ? t.premium * 100 : null), f(t.costWithPrem), f(t.diesel), f(t.adblue), f(t.salary), f(t.fixed), f(t.tolls), f(t.other), q(t.status), q(t.comment)].join(';'));
     const csv = '﻿' + head.join(';') + '\n' + rows.join('\n');
-    download('reisy-scania-TKI7844U.csv', csv, 'text/csv;charset=utf-8');
+    download('reisy-' + fileSlug() + '.csv', csv, 'text/csv;charset=utf-8');
     showIO('CSV журнала рейсов', csv.slice(1), false);
   };
   function showIO(title, text, importable) {
@@ -916,9 +954,9 @@
       if (p) p.then(() => toast('Скопировано'), () => { ta.select(); toast('Выделено — нажмите Ctrl+C'); }); else { ta.select(); }
     };
     if (importable) {
-      $('io-dl').onclick = () => download('bortovoj-zhurnal-scania-TKI7844U-' + (MR.calcDate || 'data') + '.json', JSON.stringify(Object.assign({ vehicle: VEHICLE, driver: DRIVER }, state), null, 1), 'application/json');
+      $('io-dl').onclick = () => download('bortovoj-zhurnal-' + fileSlug() + '-' + (MR.calcDate || 'data') + '.json', backupText(), 'application/json');
       $('io-load').onclick = () => {
-        try { const s = JSON.parse($('io-text').value); if (!s.month || !s.trips) throw new Error('fmt'); if (s.vehicle && s.vehicle !== VEHICLE) { toast('Это копия для другого автомобиля (' + s.vehicle + '). Загрузите копию ' + VEHICLE + '.'); return; } delete s.vehicle; delete s.driver; state = mergeDefaults(s); save(); renderAll(); dlg.close(); toast('Данные загружены'); }
+        try { const s = JSON.parse($('io-text').value); if (!s.month || !s.trips) throw new Error('fmt'); if (s.vehicle && s.vehicle !== vehicleLabel(VEH)) { const other = registry.vehicles.find(v => vehicleLabel(v) === s.vehicle); toast(other ? 'Это копия для ' + s.vehicle + '. Выберите это авто вверху и загрузите копию снова.' : 'Это копия для ' + s.vehicle + '. Добавьте это авто кнопкой «+ Авто» и загрузите копию в него.'); return; } delete s.vehicle; delete s.driver; state = mergeDefaults(s); save(); renderAll(); dlg.close(); toast('Данные загружены'); }
         catch (e) { toast('Не удалось прочитать текст: нужен JSON, сохранённый этим приложением'); }
       };
       $('io-reset').onclick = () => { dlg.close(); confirmBox('Заменить все данные примером? Текущие рейсы и настройки будут удалены.', 'Сбросить', () => { state = defaultState(); save(); renderAll(); toast('Загружен пример'); }); };
@@ -926,7 +964,9 @@
     }
     dlg.showModal();
   }
-  $('btn-data').onclick = () => showIO('Данные: ' + VEHICLE + ', водитель ' + DRIVER, JSON.stringify(Object.assign({ vehicle: VEHICLE, driver: DRIVER }, state), null, 1), true);
+  function backupText() { return JSON.stringify(Object.assign({ vehicle: vehicleLabel(VEH), driver: VEH.driver || '' }, state), null, 1); }
+  function fileSlug() { return vehicleLabel(VEH).replace(/[^\wА-Яа-яЁё-]+/g, '-'); }
+  $('btn-data').onclick = () => showIO('Данные: ' + vehicleLabel(VEH) + (VEH.driver ? ', водитель ' + VEH.driver : ''), backupText(), true);
 
   // Импорт рабочей книги Excel (структура исходного файла)
   $('xlsx-file').addEventListener('change', async e => {
@@ -936,8 +976,9 @@
     try {
       const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
       const res = importWorkbook(wb);
-      state = mergeDefaults(res); state.isExample = false; save(); renderAll();
-      toast(`Импортировано: рейсов ${state.trips.length}, записей ТО ${state.maint.length}`);
+      const apply = () => { state = mergeDefaults(res); state.isExample = false; save(); renderAll(); toast(`${vehicleLabel(VEH)}: импортировано рейсов ${state.trips.length}, записей ТО ${state.maint.length}`); };
+      if (state.isExample || (!state.trips.length && !state.maint.length)) apply();
+      else confirmBox(`Загрузить файл «${file.name}» в журнал ${vehicleLabel(VEH)}? Текущие рейсы и настройки этого авто будут заменены. Другие автомобили не изменятся.`, 'Загрузить', apply);
     } catch (err) { console.error(err); toast('Не удалось прочитать файл: ' + err.message); }
   });
 
@@ -1000,6 +1041,63 @@
     return s;
   }
 
+  // ---------- Автомобили ----------
+  function renderVehicleHeader() {
+    const sel = $('veh-select');
+    sel.innerHTML = registry.vehicles.map(v => `<option value="${esc(v.id)}"${v.id === VEH.id ? ' selected' : ''}>${esc(vehicleLabel(v))}</option>`).join('');
+    $('hdr-driver').textContent = VEH.driver ? 'водитель ' + VEH.driver : '';
+    document.title = 'Бортовой журнал ' + vehicleLabel(VEH) + (VEH.driver ? ' (водитель ' + VEH.driver + ')' : '');
+  }
+  function switchVehicle(id) {
+    if (id === VEH.id) return;
+    saveNow();
+    VEH = registry.vehicles.find(v => v.id === id) || registry.vehicles[0];
+    registry.current = VEH.id; saveRegistry();
+    state = load(VEH.id);
+    renderAll();
+    if (currentTab === 'charts') renderCharts();
+    toast('Открыт журнал ' + vehicleLabel(VEH));
+  }
+  $('veh-select').addEventListener('change', e => switchVehicle(e.target.value));
+  window.addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && saveTimer) saveNow(); });
+  const VEH_FIELDS = [
+    { k: 'brand', l: 'Марка / модель', req: true, ph: 'Scania R450' },
+    { k: 'plate', l: 'Госномер', req: true, ph: 'TKI7844U' },
+    { k: 'driver', l: 'Водитель', ph: 'Имя водителя' }
+  ];
+  $('veh-add').onclick = () => {
+    openForm('Новый автомобиль', VEH_FIELDS.concat([{ k: 'copy', l: 'Скопировать настройки месяца, расходы и тарифы с ' + vehicleLabel(VEH), type: 'check' }]), { copy: true }, out => {
+      const plate = String(out.plate).toUpperCase().replace(/\s+/g, '');
+      if (registry.vehicles.some(v => String(v.plate).toUpperCase() === plate)) { toast('Автомобиль с номером ' + plate + ' уже есть'); return; }
+      const v = { id: 'v-' + plate.replace(/[^A-Z0-9А-ЯЁ]/gi, '') + '-' + uid().slice(0, 4), brand: out.brand, plate, driver: out.driver || '' };
+      saveNow();
+      const data = emptyState(out.copy ? state : null);
+      registry.vehicles.push(v); registry.current = v.id; saveRegistry();
+      try { localStorage.setItem(vehKey(v.id), JSON.stringify(data)); } catch (e) { /* ignore */ }
+      VEH = v; state = data; renderAll(); if (currentTab === 'charts') renderCharts();
+      toast('Добавлен ' + vehicleLabel(v) + '. Журнал пуст: введите данные месяца и рейсы.');
+    });
+  };
+  $('veh-edit').onclick = () => {
+    const canDelete = registry.vehicles.length > 1;
+    openForm('Автомобиль', VEH_FIELDS, VEH, out => {
+      const plate = String(out.plate).toUpperCase().replace(/\s+/g, '');
+      if (registry.vehicles.some(v => v.id !== VEH.id && String(v.plate).toUpperCase() === plate)) { toast('Автомобиль с номером ' + plate + ' уже есть'); return; }
+      Object.assign(VEH, { brand: out.brand, plate, driver: out.driver || '' });
+      saveRegistry(); renderVehicleHeader(); toast('Сохранено');
+    }, canDelete ? () => {
+      confirmBox(`Удалить ${vehicleLabel(VEH)} со всеми рейсами, записями ТО и настройками? Сначала сохраните копию через «Данные», если она может понадобиться.`, 'Удалить авто', () => {
+        try { localStorage.removeItem(vehKey(VEH.id)); } catch (e) { /* ignore */ }
+        const name = vehicleLabel(VEH);
+        registry.vehicles = registry.vehicles.filter(v => v.id !== VEH.id);
+        VEH = registry.vehicles[0]; registry.current = VEH.id; saveRegistry();
+        state = load(VEH.id); renderAll(); if (currentTab === 'charts') renderCharts();
+        toast(name + ' удалён');
+      });
+    } : null);
+  };
+
   // ---------- Тост ----------
   let toastTimer;
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600); }
@@ -1009,12 +1107,12 @@
   new MutationObserver(() => { if (currentTab === 'charts') renderCharts(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   // Для проверки расчётов из консоли / тестов
-  window.TripCalc = { computeMonth, computeCalc, computeCharts, importWorkbook, getState: () => state, setState: s => { state = mergeDefaults(s); renderAll(); } };
+  window.TripCalc = { computeMonth, computeCalc, computeCharts, importWorkbook, getState: () => state, getRegistry: () => registry, setState: s => { state = mergeDefaults(s); renderAll(); } };
 
   // ---------- Старт ----------
   renderAll();
   let start = location.hash.slice(1);
-  if (!$('view-' + start)) { try { start = localStorage.getItem(STORE_KEY + ':tab') || 'calc'; } catch (e) { start = 'calc'; } }
+  if (!$('view-' + start)) { try { start = localStorage.getItem('logbook-tab') || 'calc'; } catch (e) { start = 'calc'; } }
   showTab($('view-' + start) ? start : 'calc');
   if (state.isExample) toast('Открыт пример. Загрузите свой файл .xlsx или вводите данные вручную.');
 })();
