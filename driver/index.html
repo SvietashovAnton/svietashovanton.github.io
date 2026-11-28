@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Смена водителя</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root {
+  --bg: #0f172a; --surface: #1e293b; --surface-2: #273449; --line: #334155;
+  --fg: #f1f5f9; --muted: #94a3b8;
+  --start: #16a34a; --end: #dc2626; --load: #2563eb; --unload: #d97706;
+  --ok: #22c55e; --warn: #f59e0b;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.4 var(--font);
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.wrap { max-width: 520px; margin: 0 auto; padding: 12px 16px 24px; }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.who { min-width: 0; }
+.who b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who span { color: var(--muted); font-size: 13px; }
+.iconbtn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--fg); display: grid; place-items: center; cursor: pointer; flex: none; position: relative; }
+.iconbtn svg { width: 22px; height: 22px; }
+.badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--warn); color: #000; font-size: 11px; font-weight: 700; display: none; align-items: center; justify-content: center; }
+.badge.show { display: flex; }
+
+.status { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 14px;
+  display: flex; align-items: center; gap: 12px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); flex: none; }
+.status.on .dot { background: var(--ok); box-shadow: 0 0 0 4px rgb(34 197 94 / .25); }
+.status .t { font-weight: 600; }
+.status .s { color: var(--muted); font-size: 13px; }
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.act { width: 100%; min-width: 0; aspect-ratio: 1 / 1; border: 0; padding: 8px; border-radius: 22px; color: #fff; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  font: 600 16px var(--font); transition: transform .08s, opacity .2s; }
+.act:active { transform: scale(.96); }
+.act svg { width: 46%; height: auto; max-width: 96px; }
+.act[disabled] { opacity: .28; cursor: not-allowed; }
+.a-start { background: var(--start); } .a-end { background: var(--end); }
+.a-load { background: var(--load); } .a-unload { background: var(--unload); }
+
+h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 8px; }
+.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.log li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+  display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; }
+.log .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; }
+.log .ic svg { width: 20px; height: 20px; }
+.log .m b { display: block; font-size: 15px; }
+.log .m span { color: var(--muted); font-size: 12px; }
+.log .r { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
+.log .r small { display: block; color: var(--muted); font-size: 11px; }
+.empty { color: var(--muted); text-align: center; padding: 18px; }
+
+dialog { border: 0; padding: 0; background: transparent; color: var(--fg); width: 100%; max-width: 520px; margin: auto auto 0; }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+.sheet { background: var(--surface); border-radius: 22px 22px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+@media (min-width: 560px) { dialog { margin: auto; } .sheet { border-radius: 22px; } }
+.sheet h3 { margin: 0 0 14px; display: flex; align-items: center; gap: 10px; font-size: 20px; }
+.sheet h3 .ic { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; }
+.sheet h3 .ic svg { width: 22px; height: 22px; }
+label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+input { width: 100%; font: 500 20px var(--font); color: var(--fg); background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+input:focus { outline: 2px solid var(--load); border-color: transparent; }
+input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 16px; }
+.hint.err { color: #f87171; }
+.gps { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.gps svg { width: 18px; height: 18px; flex: none; }
+.gps.ok { color: var(--ok); } .gps.wait { color: var(--warn); } .gps.bad { color: #f87171; }
+.row { display: flex; gap: 10px; margin-top: 16px; }
+.btn { flex: 1; border: 0; border-radius: 14px; padding: 15px; font: 600 17px var(--font); cursor: pointer; color: #fff; background: var(--load); }
+.btn.sec { background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); }
+.btn.danger { background: transparent; color: #f87171; border: 1px solid #7f1d1d; }
+.btn[disabled] { opacity: .5; }
+.small { font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(150%);
+  background: #f1f5f9; color: #0f172a; padding: 12px 18px; border-radius: 14px; font-weight: 600; transition: transform .25s;
+  max-width: calc(100% - 32px); z-index: 10; }
+.toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<!-- SVG-иконки -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-start" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/></symbol>
+  <symbol id="i-end" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></symbol>
+  <symbol id="i-load" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/><path d="M12 1v6m-2.5-2.5L12 7l2.5-2.5" stroke-width="1.8"/></symbol>
+  <symbol id="i-unload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10 12 5 3 10v7l9 5 9-5z"/><path d="M3 10l9 5 9-5M12 15v7"/><path d="M19 1v6m-2.5-2.5L19 7l2.5-2.5" stroke-width="1.8" transform="rotate(180 19 4)"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16m0-4a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header>
+    <div class="who"><b id="driverName">Водитель</b><span id="vehicle">Нажмите ⚙ чтобы указать имя и авто</span></div>
+    <div style="display:flex;gap:8px">
+      <button class="iconbtn" id="syncBtn" aria-label="Синхронизировать"><svg><use href="#i-sync"/></svg><span class="badge" id="pending">0</span></button>
+      <button class="iconbtn" id="settingsBtn" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button>
+    </div>
+  </header>
+
+  <div class="status" id="status">
+    <div class="dot"></div>
+    <div><div class="t" id="statusT">Смена не начата</div><div class="s" id="statusS">—</div></div>
+  </div>
+
+  <div class="grid">
+    <button class="act a-start" data-type="start"><svg><use href="#i-start"/></svg>Начать смену</button>
+    <button class="act a-end" data-type="end"><svg><use href="#i-end"/></svg>Закончить смену</button>
+    <button class="act a-load" data-type="load"><svg><use href="#i-load"/></svg>Загрузка</button>
+    <button class="act a-unload" data-type="unload"><svg><use href="#i-unload"/></svg>Разгрузка</button>
+  </div>
+
+  <h2>Журнал</h2>
+  <ul class="log" id="log"></ul>
+</div>
+
+<!-- Окно записи события -->
+<dialog id="evDlg">
+  <form class="sheet" method="dialog" id="evForm">
+    <h3><span class="ic" id="evIc"></span><span id="evTitle"></span></h3>
+    <label for="evTime">Дата и время</label>
+    <input type="datetime-local" id="evTime" required>
+    <label for="evOdo">Показания одометра, км</label>
+    <input class="big" type="number" inputmode="numeric" id="evOdo" min="0" step="1" placeholder="000000" required>
+    <div class="hint" id="odoHint"></div>
+    <div class="gps wait" id="gps"><svg><use href="#i-pin"/></svg><span id="gpsText">Определяем координаты…</span></div>
+    <div class="row">
+      <button class="btn sec" value="cancel" formnovalidate>Отмена</button>
+      <button class="btn" id="evSave" value="save">Сохранить</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Настройки -->
+<dialog id="setDlg">
+  <form class="sheet" method="dialog" id="setForm">
+    <h3>Настройки</h3>
+    <label for="sName">Имя водителя</label>
+    <input id="sName" autocomplete="name" placeholder="Иванов Иван">
+    <label for="sCar">Автомобиль (госномер)</label>
+    <input id="sCar" placeholder="AA 1234 BB">
+    <label for="sUrl">Адрес базы (Google Apps Script URL)</label>
+    <input id="sUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" style="font-size:14px">
+    <div class="small">Если адрес указан, каждая запись отправляется в общую таблицу. Без интернета записи копятся на телефоне и отправятся позже.</div>
+    <div class="row">
+      <button class="btn sec" type="button" id="csvBtn">Экспорт CSV</button>
+      <button class="btn" value="save">Сохранить</button>
+    </div>
+    <div class="row"><button class="btn danger" type="button" id="clearBtn">Удалить все записи на телефоне</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
