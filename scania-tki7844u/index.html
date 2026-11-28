@@ -58,9 +58,13 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .wrap { max-width: 1280px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
 .top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-block: 10px; }
-.brand { font: 800 18px/1.2 var(--font-display); letter-spacing: -0.01em; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.brand { font: 800 18px/1.2 var(--font-display); letter-spacing: -0.01em; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
 .brand small { font: 500 12px var(--font-body); color: var(--muted); letter-spacing: 0; white-space: nowrap; }
-.brand span small { font-size: 13px; margin-left: 4px; }
+.brand .veh { display: inline-flex; align-items: center; gap: 6px; }
+.brand select { font: 800 17px var(--font-display); color: var(--accent); background: var(--accent-soft); border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; width: auto; max-width: 60vw; cursor: pointer; }
+.brand select:hover { border-color: var(--accent); }
+.brand .btn.small { font-family: var(--font-body); letter-spacing: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 nav.tabs { display: flex; gap: 2px; overflow-x: auto; flex: 1 1 auto; }
 nav.tabs button { border: 0; background: none; color: var(--muted); font: 600 14px var(--font-body); padding: 8px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
 nav.tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
@@ -148,7 +152,17 @@ textarea.io { font-family: var(--font-mono); font-size: 12px; height: 220px; bac
 <body>
 <header class="top">
   <div class="wrap">
-    <div class="brand"><span>Бортовой журнал Scania TKI7844U <small>водитель Андрей</small></span><small id="hdr-month"></small></div>
+    <div class="brand">
+      <span>Бортовой журнал</span>
+      <span class="veh">
+        <label for="veh-select" class="sr">Автомобиль</label>
+        <select id="veh-select" title="Выбрать автомобиль"></select>
+        <button class="btn small" id="veh-edit" title="Изменить или удалить автомобиль">Изменить</button>
+        <button class="btn small" id="veh-add" title="Добавить автомобиль">+ Авто</button>
+      </span>
+      <small id="hdr-driver"></small>
+      <small id="hdr-month"></small>
+    </div>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="calc" aria-selected="true">Калькулятор</button>
       <button role="tab" data-tab="month">Месяц</button>
