@@ -1,28 +1,55 @@
 'use strict';
-/* Смена водителя: записи хранятся в IndexedDB на телефоне и (если задан URL)
-   отправляются в Google Таблицу через Apps Script. */
+/* Смена водителя.
+   - Телефон привязывается к аккаунту автомобиля по коду (персональная ссылка ...?code=XXXX).
+   - Каждая запись сразу отправляется в Google Таблицу (Apps Script, адрес в config.js).
+   - Без связи запись сохраняется на телефоне и досылается автоматически. */
+
+const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
 
 const TYPES = {
-  start:  { label: 'Начало смены',    color: 'var(--start)',  icon: 'i-start' },
-  end:    { label: 'Конец смены',     color: 'var(--end)',    icon: 'i-end' },
-  load:   { label: 'Загрузка',        color: 'var(--load)',   icon: 'i-load' },
-  unload: { label: 'Разгрузка',       color: 'var(--unload)', icon: 'i-unload' },
+  start:  { label: 'Начало смены', color: 'var(--start)',  icon: 'i-start' },
+  end:    { label: 'Конец смены',  color: 'var(--end)',    icon: 'i-end' },
+  load:   { label: 'Загрузка',     color: 'var(--load)',   icon: 'i-load' },
+  unload: { label: 'Разгрузка',    color: 'var(--unload)', icon: 'i-unload' },
 };
 
 const $ = id => document.getElementById(id);
-const ico = (name, color) => `<span class="ic" style="background:${color}"><svg><use href="#${name}"/></svg></span>`;
+const pad = n => String(n).padStart(2, '0');
+const fmtDate = d => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+const fmtTime = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const km = n => Number(n).toLocaleString('ru-RU');
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/* ---------- настройки (localStorage) ---------- */
-const settings = (() => {
-  let s = {};
-  try { s = JSON.parse(localStorage.getItem('ds-settings') || '{}'); } catch {}
-  return {
-    get: k => s[k] || '',
-    save(obj) { s = { ...s, ...obj }; try { localStorage.setItem('ds-settings', JSON.stringify(s)); } catch {} },
-  };
-})();
+let toastT;
+function toast(msg, kind = '') {
+  const t = $('toast'); t.textContent = msg; t.className = 'toast show ' + kind;
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200);
+}
 
-/* ---------- база IndexedDB ---------- */
+/* ---------- аккаунт автомобиля (localStorage) ---------- */
+const ACC_KEY = 'ds-account';
+let account = null;
+try { account = JSON.parse(localStorage.getItem(ACC_KEY) || 'null'); } catch {}
+function saveAccount() { try { localStorage.setItem(ACC_KEY, JSON.stringify(account)); } catch {} }
+
+/* ---------- сервер (Google Apps Script) ---------- */
+async function api(action, data = {}) {
+  if (!API) throw new Error('Не указан адрес сервера (config.js)');
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(API, {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // без CORS-preflight
+      body: JSON.stringify({ action, ...data }),
+    });
+    const j = await r.json();
+    if (!j.ok) { const e = new Error(j.message || j.error || 'Ошибка сервера'); e.code = j.error; throw e; }
+    return j;
+  } finally { clearTimeout(tm); }
+}
+
+/* ---------- локальная очередь (IndexedDB) ---------- */
 let db;
 function openDB() {
   return new Promise((res, rej) => {
@@ -34,76 +61,110 @@ function openDB() {
 }
 function tx(mode, fn) {
   return new Promise((res, rej) => {
-    const t = db.transaction('events', mode); const st = t.objectStore('events');
-    const out = fn(st);
-    t.oncomplete = () => res(out && out.result !== undefined ? out.result : out);
-    t.onerror = () => rej(t.error);
+    const t = db.transaction('events', mode); const req = fn(t.objectStore('events'));
+    t.oncomplete = () => res(req && req.result); t.onerror = () => rej(t.error);
   });
 }
-const allEvents = () => tx('readonly', st => st.getAll()).then(a => a.sort((x, y) => x.ts.localeCompare(y.ts)));
 const putEvent = e => tx('readwrite', st => st.put(e));
-const clearEvents = () => tx('readwrite', st => st.clear());
+const delEvent = id => tx('readwrite', st => st.delete(id));
 
-/* ---------- утилиты ---------- */
-const pad = n => String(n).padStart(2, '0');
-const localInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const fmtDate = d => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
-const fmtTime = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-const km = n => Number(n).toLocaleString('ru-RU');
-
-let toastT;
-function toast(msg) {
-  const t = $('toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
+let events = [];
+async function loadEvents() {
+  const all = await tx('readonly', st => st.getAll());
+  events = all.filter(e => account && e.code === account.code).sort((a, b) => a.ts.localeCompare(b.ts));
 }
 
-/* ---------- состояние ---------- */
-let events = [];
-const lastOdo = () => events.length ? Math.max(...events.map(e => e.odometer)) : null;
-const openShift = () => {               // последнее «начало» без «конца» после него
+/* ---------- состояние смены (локальные записи + данные из таблицы) ---------- */
+function lastOdo() {
+  const vals = events.map(e => e.odometer);
+  if (account && account.state && account.state.lastOdo != null) vals.push(account.state.lastOdo);
+  return vals.length ? Math.max(...vals) : null;
+}
+function openShift() {
   for (let i = events.length - 1; i >= 0; i--) {
     if (events[i].type === 'end') return null;
     if (events[i].type === 'start') return events[i];
   }
-  return null;
-};
+  return account && account.state ? account.state.shift : null;
+}
+function applyServerState(st) {
+  if (!st || !account) return;
+  account.state = st; if (st.plate) account.plate = st.plate; if (st.driver != null) account.driver = st.driver;
+  saveAccount();
+}
+
+/* ---------- отображение ---------- */
+const pending = () => events.filter(e => !e.synced);
 
 function render() {
-  const sh = openShift();
+  const bound = !!account;
+  $('bindView').hidden = bound; $('mainView').hidden = !bound;
+  if (!bound) return;
+
+  $('plate').textContent = account.plate || account.code;
+  $('driver').textContent = account.driver || '';
+
+  const sh = openShift(), lo = lastOdo();
   $('status').classList.toggle('on', !!sh);
   if (sh) {
-    const d = new Date(sh.ts);
-    const n = events.filter(e => e.ts >= sh.ts);
-    const loads = n.filter(e => e.type === 'load').length, unl = n.filter(e => e.type === 'unload').length;
+    const d = new Date(sh.ts), inShift = events.filter(e => e.ts >= sh.ts);
     $('statusT').textContent = `Смена идёт с ${fmtTime(d)} (${fmtDate(d)})`;
-    $('statusS').textContent = `Пробег: ${km(lastOdo() - sh.odometer)} км · загрузок ${loads} · разгрузок ${unl}`;
+    $('statusS').textContent = `Пробег: ${km(lo - sh.odometer)} км · загрузок ${inShift.filter(e => e.type === 'load').length}` +
+      ` · разгрузок ${inShift.filter(e => e.type === 'unload').length}`;
   } else {
     $('statusT').textContent = 'Смена не начата';
-    $('statusS').textContent = lastOdo() != null ? `Последний одометр: ${km(lastOdo())} км` : 'Нажмите «Начать смену»';
+    $('statusS').textContent = lo != null ? `Последний одометр: ${km(lo)} км` : 'Нажмите «Начать смену»';
   }
-  document.querySelectorAll('.act').forEach(b => {
-    b.disabled = b.dataset.type === 'start' ? !!sh : !sh;
-  });
+  document.querySelectorAll('.act').forEach(b => { b.disabled = b.dataset.type === 'start' ? !!sh : !sh; });
 
-  $('driverName').textContent = settings.get('name') || 'Водитель';
-  $('vehicle').textContent = settings.get('car') || 'Нажмите ⚙ чтобы указать имя и авто';
-
-  const pend = events.filter(e => !e.synced).length;
-  const b = $('pending');
-  b.textContent = pend; b.classList.toggle('show', !!settings.get('url') && pend > 0);
+  const p = pending().length, cb = $('cloudBtn');
+  cb.className = 'iconbtn ' + (p ? (navigator.onLine ? 'wait' : 'bad') : 'ok');
+  cb.innerHTML = '<svg><use href="#i-cloud"/></svg>' + (p ? `<span class="badge">${p}</span>` : '');
 
   const list = events.slice(-50).reverse();
   $('log').innerHTML = list.length ? list.map(e => {
     const t = TYPES[e.type], d = new Date(e.ts);
     const geo = e.lat != null ? `${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}` : 'без GPS';
-    return `<li>${ico(t.icon, t.color)}<div class="m"><b>${t.label}</b><span>${geo}</span></div>
-      <div class="r">${km(e.odometer)} км<small>${fmtDate(d)} ${fmtTime(d)}${e.synced ? ' ✓' : ''}</small></div></li>`;
-  }).join('') : '<li class="empty" style="display:block">Записей пока нет</li>';
+    const st = e.synced ? '<i class="ok" title="в таблице">✓</i>' : '<i class="wait" title="ждёт связи">⏳</i>';
+    return `<li><span class="ic" style="background:${t.color}"><svg><use href="#${t.icon}"/></svg></span>
+      <div class="m"><b>${t.label} ${st}</b><span>${geo}</span></div>
+      <div class="r">${km(e.odometer)} км<small>${fmtDate(d)} ${fmtTime(d)}</small></div></li>`;
+  }).join('') : '<li class="empty">Записей на этом телефоне пока нет</li>';
+}
+
+/* ---------- привязка к автомобилю ---------- */
+async function bind(code, silent) {
+  code = String(code || '').trim().toUpperCase();
+  if (!code) return;
+  $('bindErr').textContent = ''; $('bindBtn').disabled = true; $('bindBtn').textContent = 'Проверяем…';
+  try {
+    const j = await api('activate', { code });
+    account = { code, plate: j.plate, driver: j.driver, state: j.state || null };
+    saveAccount();
+    // код остаётся в адресе — при «Добавить на главный экран» приложение откроется уже привязанным
+    history.replaceState(null, '', `?code=${encodeURIComponent(code)}`);
+    await loadEvents(); render();
+    if (!silent) toast(`Подключено: ${j.plate}`);
+    sync();
+  } catch (e) {
+    $('bindErr').textContent = e.code === 'not_found' ? 'Код не найден. Проверьте у диспетчера.'
+      : e.code === 'disabled' ? 'Этот автомобиль отключён диспетчером.'
+      : navigator.onLine ? e.message : 'Нет интернета. Для подключения нужна связь.';
+    render();
+  } finally { $('bindBtn').disabled = false; $('bindBtn').textContent = 'Подключить'; }
+}
+$('bindForm').addEventListener('submit', ev => { ev.preventDefault(); bind($('bindCode').value); });
+
+function unbind(reason) {
+  account = null; try { localStorage.removeItem(ACC_KEY); } catch {}
+  history.replaceState(null, '', location.pathname);
+  events = [];
+  $('bindMsg').textContent = reason || 'Введите код автомобиля или откройте персональную ссылку.';
+  render();
 }
 
 /* ---------- GPS ---------- */
-let geo = null, geoWatch = null;
+let geo = null, geoState = 'wait', geoWatch = null;
 function startGPS() {
   geo = null; setGps('wait', 'Определяем координаты…');
   if (!('geolocation' in navigator)) return setGps('bad', 'GPS недоступен на устройстве');
@@ -113,107 +174,154 @@ function startGPS() {
       setGps('ok', `${geo.lat.toFixed(5)}, ${geo.lon.toFixed(5)} (±${geo.acc} м)`);
     }
   }, err => {
-    if (!geo) setGps('bad', err.code === 1 ? 'Нет доступа к GPS — разрешите геолокацию' : 'Не удалось получить координаты');
+    if (!geo) setGps('bad', err.code === 1 ? 'Нет доступа к GPS — разрешите геолокацию в настройках' : 'Не удалось получить координаты');
   }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
 }
 function stopGPS() { if (geoWatch != null) navigator.geolocation.clearWatch(geoWatch); geoWatch = null; }
-function setGps(cls, text) { $('gps').className = 'gps ' + cls; $('gpsText').textContent = text; }
+function setGps(cls, text) { geoState = cls; $('gps').className = 'gps ' + cls; $('gpsText').textContent = text; }
 
 /* ---------- запись события ---------- */
-let curType = null;
+let curType = null, clock = null;
 function openEvent(type) {
-  curType = type;
-  const t = TYPES[type];
-  $('evIc').outerHTML = `<span class="ic" id="evIc" style="background:${t.color}"><svg><use href="#${t.icon}"/></svg></span>`;
+  curType = type; const t = TYPES[type];
+  $('evIc').style.background = t.color; $('evIc').innerHTML = `<svg><use href="#${t.icon}"/></svg>`;
   $('evTitle').textContent = t.label;
-  $('evTime').value = localInput(new Date());
+  const tick = () => { const d = new Date(); $('evWhen').textContent = `${fmtDate(d)}  ${fmtTime(d)}`; };
+  tick(); clock = setInterval(tick, 5000);
   $('evOdo').value = '';
   const lo = lastOdo();
   $('odoHint').className = 'hint';
   $('odoHint').textContent = lo != null ? `Предыдущее значение: ${km(lo)} км` : '';
-  startGPS();
-  $('evDlg').showModal();
+  $('evSave').disabled = false; $('evSave').textContent = 'Сохранить';
+  startGPS(); $('evDlg').showModal();
   setTimeout(() => $('evOdo').focus(), 50);
 }
+$('evDlg').addEventListener('close', () => { stopGPS(); clearInterval(clock); });
 
 $('evForm').addEventListener('submit', async ev => {
   if (ev.submitter && ev.submitter.value !== 'save') return;
-  const odo = Number($('evOdo').value), lo = lastOdo();
-  if (!Number.isFinite(odo) || $('evOdo').value === '') { ev.preventDefault(); return; }
+  ev.preventDefault();
+  const raw = $('evOdo').value, odo = Number(raw), lo = lastOdo();
+  if (raw === '' || !Number.isFinite(odo) || odo < 0) return;
   if (lo != null && odo < lo) {
-    ev.preventDefault();
     $('odoHint').className = 'hint err';
-    $('odoHint').textContent = `Значение меньше предыдущего (${km(lo)} км). Проверьте одометр.`;
+    $('odoHint').textContent = `Меньше предыдущего значения (${km(lo)} км). Проверьте одометр.`;
     return;
   }
-  const when = new Date($('evTime').value);
+  const when = new Date(); // время фиксируется в момент нажатия, водитель его не меняет
+  $('evSave').disabled = true;
+  if (!geo && geoState === 'wait') {          // даём GPS до 10 с поймать спутники
+    $('evSave').textContent = 'Ждём GPS…';
+    for (let i = 0; i < 20 && !geo && geoState === 'wait'; i++) await sleep(500);
+  }
   const rec = {
-    id: uid(), type: curType, ts: when.toISOString(),
+    id: uid(), code: account.code, type: curType, ts: when.toISOString(),
     date: fmtDate(when), time: fmtTime(when), odometer: odo,
     lat: geo ? geo.lat : null, lon: geo ? geo.lon : null, accuracy: geo ? geo.acc : null,
-    driver: settings.get('name'), vehicle: settings.get('car'),
-    recordedAt: new Date().toISOString(), synced: false,
+    synced: false,
   };
-  await putEvent(rec);
-  events.push(rec); events.sort((x, y) => x.ts.localeCompare(y.ts));
+  await putEvent(rec); events.push(rec);
+  $('evDlg').close();
   if (navigator.vibrate) navigator.vibrate(40);
-  toast(`${TYPES[curType].label}: сохранено`);
-  render(); sync();
+  render();
+  const label = TYPES[rec.type].label;
+  toast(`${label}: отправка…`);
+  const ok = await sync();
+  if (ok === true) toast(`✓ «${label}» записано в таблицу`);
+  else if (ok !== 'revoked') toast(`Нет связи. «${label}» сохранено на телефоне и отправится автоматически`, 'warn');
 });
-$('evDlg').addEventListener('close', stopGPS);
 
-/* ---------- синхронизация с Google Таблицей ---------- */
-let syncing = false;
-async function sync(manual) {
-  const url = settings.get('url');
-  if (!url) { if (manual) toast('Адрес базы не указан (⚙)'); return; }
-  if (syncing) return;
-  const pend = events.filter(e => !e.synced);
-  if (!pend.length) { if (manual) toast('Всё отправлено'); return; }
-  syncing = true; $('syncBtn').disabled = true;
-  try {
-    const body = JSON.stringify({ events: pend.map(({ synced, ...e }) => e) });
-    // text/plain — без CORS-preflight, Apps Script это принимает
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body });
-    const j = await r.json();
-    if (!j.ok) throw new Error(j.error || 'ошибка сервера');
-    for (const e of pend) { e.synced = true; await putEvent(e); }
-    if (manual) toast(`Отправлено записей: ${pend.length}`);
-  } catch (err) {
-    if (manual) toast('Не удалось отправить: ' + (navigator.onLine ? err.message : 'нет интернета'));
-  } finally { syncing = false; $('syncBtn').disabled = false; render(); }
+/* ---------- отправка в таблицу ---------- */
+let syncing = null;
+function sync() {
+  if (!account) return Promise.resolve(false);
+  if (syncing) return syncing.then(() => sync()); // дождаться текущей отправки, затем дослать новое
+  const batch = pending();
+  if (!batch.length) return Promise.resolve(true);
+  syncing = (async () => {
+    try {
+      const j = await api('events', {
+        code: account.code,
+        events: batch.map(({ synced, code, ...e }) => e),
+      });
+      const saved = new Set(j.saved || batch.map(e => e.id));
+      for (const e of batch) if (saved.has(e.id)) { e.synced = true; await putEvent(e); }
+      applyServerState(j.state);
+      await pruneSynced();
+      return pending().length === 0;
+    } catch (e) {
+      if (e.code === 'not_found' || e.code === 'disabled') {
+        unbind('Автомобиль отключён диспетчером. Неотправленные записи остались на телефоне. Обратитесь к диспетчеру.');
+        return 'revoked';
+      }
+      return false;
+    } finally { syncing = null; render(); }
+  })();
+  return syncing;
 }
-$('syncBtn').addEventListener('click', () => sync(true));
-window.addEventListener('online', () => sync());
+// на телефоне храним только последние 200 отправленных записей
+async function pruneSynced() {
+  const done = events.filter(e => e.synced);
+  for (const e of done.slice(0, Math.max(0, done.length - 200))) await delEvent(e.id);
+  if (done.length > 200) await loadEvents();
+}
 
-/* ---------- настройки / экспорт ---------- */
-$('settingsBtn').addEventListener('click', () => {
-  $('sName').value = settings.get('name'); $('sCar').value = settings.get('car'); $('sUrl').value = settings.get('url');
-  $('setDlg').showModal();
+$('cloudBtn').addEventListener('click', async () => {
+  const n = pending().length;
+  if (!n) return toast('✓ Все записи в таблице');
+  toast('Отправка…');
+  const ok = await sync();
+  if (ok === true) toast(`✓ Отправлено записей: ${n}`);
+  else if (ok !== 'revoked') toast(navigator.onLine ? 'Сервер недоступен, повторим позже' : 'Нет интернета, повторим позже', 'warn');
 });
-$('setForm').addEventListener('submit', ev => {
-  if (ev.submitter && ev.submitter.value !== 'save') return;
-  settings.save({ name: $('sName').value.trim(), car: $('sCar').value.trim(), url: $('sUrl').value.trim() });
-  render(); sync();
+window.addEventListener('online', () => sync());
+window.addEventListener('offline', render);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+setInterval(() => { if (pending().length) sync(); }, 60000);
+
+// при открытии подтягиваем состояние из таблицы (например, если смену начинали на другом телефоне)
+async function refresh() {
+  if (!account) return;
+  await sync();
+  if (pending().length) return;
+  try { const j = await api('state', { code: account.code }); applyServerState(j.state); render(); }
+  catch (e) { if (e.code === 'not_found' || e.code === 'disabled') unbind('Автомобиль отключён диспетчером.'); }
+}
+
+/* ---------- аккаунт / экспорт ---------- */
+$('accBtn').addEventListener('click', () => {
+  $('aPlate').textContent = account.plate || '—'; $('aDriver').textContent = account.driver || '—';
+  $('aCode').textContent = account.code; $('aPend').textContent = pending().length;
+  $('accDlg').showModal();
 });
 $('csvBtn').addEventListener('click', () => {
-  const head = ['Дата', 'Время', 'Событие', 'Одометр', 'Широта', 'Долгота', 'Точность, м', 'Водитель', 'Авто'];
-  const rows = events.map(e => [e.date, e.time, TYPES[e.type].label, e.odometer, e.lat ?? '', e.lon ?? '', e.accuracy ?? '', e.driver, e.vehicle]);
+  const head = ['Дата', 'Время', 'Событие', 'Одометр', 'Широта', 'Долгота', 'Точность, м', 'Госномер', 'В таблице'];
+  const rows = events.map(e => [e.date, e.time, TYPES[e.type].label, e.odometer, e.lat ?? '', e.lon ?? '', e.accuracy ?? '',
+    account.plate, e.synced ? 'да' : 'нет']);
   const csv = '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `smeny-${localInput(new Date()).slice(0, 10)}.csv`;
+  a.download = `${(account.plate || 'smena').replace(/\s+/g, '')}-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
-$('clearBtn').addEventListener('click', async () => {
-  const pend = events.filter(e => !e.synced).length;
-  if (!confirm(`Удалить все записи с телефона?${pend ? `\n${pend} ещё не отправлены в базу!` : ''}`)) return;
-  await clearEvents(); events = []; render(); $('setDlg').close(); toast('Записи удалены');
+$('unbindBtn').addEventListener('click', () => {
+  const p = pending().length;
+  if (p) return toast(`Сначала дождитесь отправки ${p} записей`, 'bad');
+  if (!confirm('Отвязать телефон от автомобиля? Для повторного подключения понадобится код от диспетчера.')) return;
+  $('accDlg').close(); unbind();
 });
 
 document.querySelectorAll('.act').forEach(b => b.addEventListener('click', () => openEvent(b.dataset.type)));
 
 /* ---------- старт ---------- */
-openDB().then(allEvents).then(a => { events = a; render(); sync(); })
-  .catch(() => toast('Ошибка локальной базы'));
+(async () => {
+  try { await openDB(); if (account) await loadEvents(); } catch { toast('Ошибка памяти телефона', 'bad'); }
+  const urlCode = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase();
+  // новая ссылка с другим кодом: перепривязываем, но только если всё отправлено
+  if (urlCode && (!account || (account.code !== urlCode && !pending().length))) {
+    $('bindCode').value = urlCode; render(); return bind(urlCode);
+  }
+  if (account) history.replaceState(null, '', `?code=${encodeURIComponent(account.code)}`);
+  render(); refresh();
+})();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
