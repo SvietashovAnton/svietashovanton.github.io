@@ -20,7 +20,6 @@ const fmtDate = d => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYe
 const fmtTime = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const km = n => Number(n).toLocaleString('ru-RU');
 const num = n => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
-const sumOf = (list, key) => list.reduce((s, e) => s + (Number(e[key]) || 0), 0);
 const fuelText = e => (e.liters ? ` · ${num(e.liters)} л` : '') + (e.adblue ? ` · AdBlue ${num(e.adblue)} л` : '');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -91,6 +90,61 @@ function openShift() {
   }
   return account && account.state ? account.state.shift : null;
 }
+/* ---------- режим труда и отдыха (Регламент ЕС 561/2006) ----------
+   Смена до 13 ч → после неё обычная пауза 11 ч.
+   Смена до 15 ч → сокращённая (короткая) пауза 9 ч, не больше 3 раз за неделю (пн 00:00 – вс 24:00).
+   Короткая пауза засчитывается, если смена > 13 ч или отдых до следующей смены < 11 ч. */
+const H = 3600e3;
+const RULES = { normal: 13, extended: 15, reducedPerWeek: 3, fullRest: 11 };
+
+function weekStart(d) {
+  const w = new Date(d); w.setHours(0, 0, 0, 0);
+  w.setDate(w.getDate() - ((w.getDay() + 6) % 7)); // понедельник
+  return w;
+}
+// все смены: из записей на телефоне + из таблицы (если телефон новый или память очищалась)
+function shiftsList() {
+  const list = []; let cur = null;
+  for (const e of events) {
+    if (e.type === 'start') { cur = { start: e.ts, end: null }; list.push(cur); }
+    else if (e.type === 'end' && cur) { cur.end = e.ts; cur = null; }
+  }
+  const srv = (account && account.state && account.state.shifts) || [];
+  for (const s of srv) {
+    const same = list.find(l => Math.abs(new Date(l.start) - new Date(s.start)) < 120e3);
+    if (!same) list.push({ start: s.start, end: s.end });
+    else if (!same.end && s.end) same.end = s.end;
+  }
+  return list.sort((a, b) => a.start.localeCompare(b.start));
+}
+// сколько коротких пауз 9 ч уже использовано на этой неделе
+function reducedUsed(now, skipOpen) {
+  const list = shiftsList(), ws = weekStart(now);
+  let used = 0;
+  list.forEach((s, i) => {
+    const st = new Date(s.start);
+    if (st < ws || (skipOpen && !s.end)) return;
+    const en = s.end ? new Date(s.end) : now, next = list[i + 1];
+    const long = en - st > RULES.normal * H;
+    const shortRest = s.end && next && new Date(next.start) - en < RULES.fullRest * H;
+    if (long || shortRest) used++;
+  });
+  return used;
+}
+const fmtWhen = (d, now) => fmtTime(d) + (d.toDateString() === now.toDateString() ? '' : ` (${pad(d.getDate())}.${pad(d.getMonth() + 1)})`);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function limitLine(label, end, now, note) {
+  const left = end - now;
+  const cls = left <= 0 ? 'bad' : left <= H ? 'warn' : '';
+  const txt = left <= 0 ? `истекло в ${fmtWhen(end, now)}` : `до ${fmtWhen(end, now)}`;
+  return `<div class="lim ${cls}"><span>${label}</span><b>${txt}</b></div>` + (note ? `<div class="lim-note">${esc(note)}</div>` : '');
+}
+function pausesLine(left) {
+  const cls = left === 0 ? 'bad' : left === 1 ? 'warn' : '';
+  return `<div class="lim ${cls}"><span>Паузы 9 ч на неделе</span><b>осталось ${left} из ${RULES.reducedPerWeek}</b></div>`;
+}
+
 function applyServerState(st) {
   if (!st || !account) return;
   account.state = st; if (st.plate) account.plate = st.plate; if (st.driver != null) account.driver = st.driver;
@@ -111,14 +165,22 @@ function render() {
   const sh = openShift(), lo = lastOdo();
   $('status').classList.toggle('on', !!sh);
   if (sh) {
-    const d = new Date(sh.ts), inShift = events.filter(e => e.ts >= sh.ts), fuel = inShift.filter(e => e.type === 'fuel');
-    $('statusT').textContent = `Смена идёт с ${fmtTime(d)} (${fmtDate(d)})`;
-    $('statusS').textContent = `Пробег: ${km(lo - sh.odometer)} км · загрузок ${inShift.filter(e => e.type === 'load').length}` +
-      ` · разгрузок ${inShift.filter(e => e.type === 'unload').length}` +
-      (fuel.length ? ` · дизель ${num(sumOf(fuel, 'liters'))} л · AdBlue ${num(sumOf(fuel, 'adblue'))} л` : '');
+    const now = new Date(), d = new Date(sh.ts);
+    const usedBefore = reducedUsed(now, true);                 // без текущей смены
+    const thisLong = now - d > RULES.normal * H;               // текущая смена уже длиннее 13 ч
+    const left = Math.max(0, RULES.reducedPerWeek - usedBefore - (thisLong ? 1 : 0));
+    const noReduced = usedBefore >= RULES.reducedPerWeek;
+    $('statusT').textContent = `Смена идёт с ${fmtWhen(d, now)}`;
+    $('statusS').innerHTML =
+      limitLine('13 ч', new Date(+d + RULES.normal * H), now) +
+      limitLine('15 ч', new Date(+d + RULES.extended * H), now,
+        noReduced ? 'Короткие паузы на этой неделе закончились — смена не более 13 ч' : '') +
+      pausesLine(left);
   } else {
+    const now = new Date();
     $('statusT').textContent = 'Смена не начата';
-    $('statusS').textContent = lo != null ? `Последний одометр: ${km(lo)} км` : 'Нажмите «Начать смену»';
+    $('statusS').innerHTML = `<div>${lo != null ? `Последний одометр: ${km(lo)} км` : 'Нажмите «Начать смену»'}</div>` +
+      pausesLine(Math.max(0, RULES.reducedPerWeek - reducedUsed(now, false)));
   }
   document.querySelectorAll('.act').forEach(b => { b.disabled = b.dataset.type === 'start' ? !!sh : !sh; });
 
@@ -290,6 +352,7 @@ window.addEventListener('online', () => sync());
 window.addEventListener('offline', render);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 setInterval(() => { if (pending().length) sync(); }, 60000);
+setInterval(() => { if (!document.hidden) render(); }, 30000); // подсказки по времени смены
 
 // при открытии подтягиваем состояние из таблицы (например, если смену начинали на другом телефоне)
 async function refresh() {
