@@ -16,7 +16,7 @@
 :root {
   --bg: #0f172a; --surface: #1e293b; --surface-2: #273449; --line: #334155;
   --fg: #f1f5f9; --muted: #94a3b8;
-  --start: #16a34a; --end: #dc2626; --load: #2563eb; --unload: #d97706;
+  --start: #16a34a; --end: #dc2626; --load: #2563eb; --unload: #d97706; --fuel: #7c3aed;
   --ok: #22c55e; --warn: #f59e0b; --bad: #f87171;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -54,6 +54,9 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .act[disabled] { opacity: .28; cursor: not-allowed; }
 .a-start { background: var(--start); } .a-end { background: var(--end); }
 .a-load { background: var(--load); } .a-unload { background: var(--unload); }
+.a-fuel { background: var(--fuel); grid-column: 1 / -1; aspect-ratio: auto; height: 96px; flex-direction: row; gap: 14px; font-size: 18px; }
+.a-fuel svg { width: 44px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
 h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 8px; }
 .log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -118,6 +121,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   <symbol id="i-end" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></symbol>
   <symbol id="i-load" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/><path d="M12 1v6m-2.5-2.5L12 7l2.5-2.5" stroke-width="1.8"/></symbol>
   <symbol id="i-unload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10 12 5 3 10v7l9 5 9-5z"/><path d="M3 10l9 5 9-5M12 15v7"/><path d="M19 1v6m-2.5-2.5L19 7l2.5-2.5" stroke-width="1.8" transform="rotate(180 19 4)"/></symbol>
+  <symbol id="i-fuel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M4 10h11"/><path d="M15 8h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8.5L19 5"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.34 9.5 4.75 4.75 0 0 0 6.75 19z"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
@@ -155,6 +159,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
     <button class="act a-end" data-type="end"><svg><use href="#i-end"/></svg>Закончить смену</button>
     <button class="act a-load" data-type="load"><svg><use href="#i-load"/></svg>Загрузка</button>
     <button class="act a-unload" data-type="unload"><svg><use href="#i-unload"/></svg>Разгрузка</button>
+    <button class="act a-fuel" data-type="fuel"><svg><use href="#i-fuel"/></svg>Заправка</button>
   </div>
 
   <h2>Журнал</h2>
@@ -169,6 +174,11 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
     <label for="evOdo">Показания одометра, км</label>
     <input class="big" type="number" inputmode="numeric" id="evOdo" min="0" step="1" placeholder="000000" required>
     <div class="hint" id="odoHint"></div>
+    <div class="pair" id="fuelBox" hidden>
+      <div><label for="evLiters">Дизель, л</label><input type="number" inputmode="decimal" id="evLiters" min="0" max="2000" step="0.01" placeholder="0"></div>
+      <div><label for="evAdblue">AdBlue, л</label><input type="number" inputmode="decimal" id="evAdblue" min="0" max="500" step="0.01" placeholder="0"></div>
+    </div>
+    <div class="hint" id="fuelHint" hidden>Укажите литры дизеля и/или AdBlue</div>
     <div class="gps wait" id="gps"><svg><use href="#i-pin"/></svg><span id="gpsText">Определяем координаты…</span></div>
     <div class="row">
       <button class="btn sec" value="cancel" formnovalidate>Отмена</button>

@@ -26,10 +26,10 @@ const C = { plate: 1, driver: 2, code: 3, active: 4, link: 5, status: 6, odo: 7,
 
 const LOG = 'Журнал';
 const LOG_HEAD = ['Дата и время', 'Событие', 'Одометр, км', 'Госномер', 'Водитель', 'Широта', 'Долгота',
-                  'Точность GPS, м', 'Карта', 'Получено сервером', 'Код', 'ID'];
+                  'Точность GPS, м', 'Карта', 'Получено сервером', 'Код', 'ID', 'Дизель, л', 'AdBlue, л'];
 const L = { ts: 1, type: 2, odo: 3, code: 11, id: 12 };
 
-const LABELS = { start: 'Начало смены', end: 'Конец смены', load: 'Загрузка', unload: 'Разгрузка' };
+const LABELS = { start: 'Начало смены', end: 'Конец смены', load: 'Загрузка', unload: 'Разгрузка', fuel: 'Заправка' };
 
 /* ===================== API для приложения ===================== */
 
@@ -107,6 +107,8 @@ function saveEvents_(car, events) {
       hasGeo ? ev.lat : '', hasGeo ? ev.lon : '', ev.accuracy != null ? ev.accuracy : '',
       hasGeo ? 'https://maps.google.com/?q=' + ev.lat + ',' + ev.lon : '',
       now, car.code, ev.id,
+      ev.type === 'fuel' && Number(ev.liters) > 0 ? Number(ev.liters) : '',
+      ev.type === 'fuel' && Number(ev.adblue) > 0 ? Number(ev.adblue) : '',
     ]);
   });
   if (rows.length) {
@@ -168,6 +170,10 @@ function setup_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   [[CARS, CAR_HEAD], [LOG, LOG_HEAD]].forEach(([name, head]) => {
     let sh = ss.getSheetByName(name);
+    // таблица от прошлой версии: обновить заголовок (новые/переименованные колонки)
+    if (sh && sh.getRange(1, 1, 1, head.length).getValues()[0].join('|') !== head.join('|')) {
+      sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e8eef9');
+    }
     if (!sh) {
       sh = ss.insertSheet(name);
       sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e8eef9');
