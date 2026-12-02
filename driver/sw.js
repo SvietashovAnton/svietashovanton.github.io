@@ -1,4 +1,4 @@
-const CACHE = 'driver-shift-v4';
+const CACHE = 'driver-shift-v5';
 const FILES = ['./', './index.html', './app.js', './config.js', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

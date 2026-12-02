@@ -126,6 +126,7 @@ function state_(car) {
   const sh = sheet_(LOG);
   const n = sh.getLastRow() - 1;
   let lastOdo = null, shift, lastTs = null;
+  const marks = [], since = Date.now() - 9 * 24 * 3600e3;   // начала/концы смен за 9 дней — для подсчёта коротких пауз
   if (n > 0) {
     const v = sh.getRange(2, 1, n, L.code).getValues();
     for (let i = n - 1; i >= 0; i--) {
@@ -133,6 +134,8 @@ function state_(car) {
       const odo = Number(v[i][L.odo - 1]), type = v[i][L.type - 1];
       if (lastOdo === null || odo > lastOdo) lastOdo = odo;
       if (!lastTs) lastTs = v[i][L.ts - 1];
+      const t = new Date(v[i][L.ts - 1]);
+      if ((type === LABELS.start || type === LABELS.end) && t.getTime() >= since) marks.push({ type: type, ts: t.toISOString() });
       if (shift === undefined) {
         if (type === LABELS.end) shift = null;
         else if (type === LABELS.start) shift = { ts: new Date(v[i][L.ts - 1]).toISOString(), odometer: odo };
@@ -147,7 +150,12 @@ function state_(car) {
     lastOdo === null ? '' : lastOdo, lastTs || '',
   ]]);
   cs.getRange(car.row, C.last).setNumberFormat('dd.MM.yyyy HH:mm');
-  return { plate: car.plate, driver: car.driver, lastOdo: lastOdo, shift: shift };
+  const shifts = []; let cur = null;
+  marks.sort((a, b) => a.ts < b.ts ? -1 : 1).forEach(m => {
+    if (m.type === LABELS.start) { cur = { start: m.ts, end: null }; shifts.push(cur); }
+    else if (cur) { cur.end = m.ts; cur = null; }
+  });
+  return { plate: car.plate, driver: car.driver, lastOdo: lastOdo, shift: shift, shifts: shifts };
 }
 
 /* ===================== Таблица и меню ===================== */
