@@ -5,6 +5,7 @@
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
 const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
+const APP_VERSION = '6 (03.12.2026)';
 
 const TYPES = {
   start:  { label: 'Начало смены', color: 'var(--start)',  icon: 'i-start' },
@@ -366,7 +367,7 @@ async function refresh() {
 /* ---------- аккаунт / экспорт ---------- */
 $('accBtn').addEventListener('click', () => {
   $('aPlate').textContent = account.plate || '—'; $('aDriver').textContent = account.driver || '—';
-  $('aCode').textContent = account.code; $('aPend').textContent = pending().length;
+  $('aCode').textContent = account.code; $('aVer').textContent = APP_VERSION; $('aPend').textContent = pending().length;
   $('accDlg').showModal();
 });
 $('csvBtn').addEventListener('click', () => {
@@ -399,4 +400,17 @@ document.querySelectorAll('.act').forEach(b => b.addEventListener('click', () =>
   if (account) history.replaceState(null, '', `?code=${encodeURIComponent(account.code)}`);
   render(); refresh();
 })();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+/* ---------- обновление приложения ----------
+   При каждом открытии проверяем новую версию; когда она установилась — перезагружаемся один раз. */
+if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;            // первая установка — без перезагрузки
+    if ($('evDlg').open) return;                       // не мешаем, если водитель вводит данные
+    reloaded = true; location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
