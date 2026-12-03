@@ -16,6 +16,11 @@
  * - Отправьте ссылку водителю (Viber/Telegram/SMS). Он открывает её на телефоне и
  *   добавляет на главный экран — приложение уже привязано к его автомобилю.
  * - Снимите галочку «Активен», чтобы отключить телефон от автомобиля.
+ *
+ * ФОТО (чеки заправок, документы разгрузки) сохраняются на Google Диск владельца таблицы
+ * в папку «Смена водителя — фото» / <госномер>; ссылки — в колонке «Фото» журнала.
+ * НАСЕЛЁННЫЙ ПУНКТ для загрузки/разгрузки определяется по GPS геокодером Google.
+ * После обновления скрипта Google попросит заново разрешить доступ (Диск, Карты) — это нормально.
  */
 
 const APP_URL = 'https://svietashovanton.github.io/driver/';
@@ -26,8 +31,11 @@ const C = { plate: 1, driver: 2, code: 3, active: 4, link: 5, status: 6, odo: 7,
 
 const LOG = 'Журнал';
 const LOG_HEAD = ['Дата и время', 'Событие', 'Одометр, км', 'Госномер', 'Водитель', 'Широта', 'Долгота',
-                  'Точность GPS, м', 'Карта', 'Получено сервером', 'Код', 'ID', 'Дизель, л', 'AdBlue, л'];
-const L = { ts: 1, type: 2, odo: 3, code: 11, id: 12 };
+                  'Точность GPS, м', 'Карта', 'Получено сервером', 'Код', 'ID', 'Дизель, л', 'AdBlue, л',
+                  'Населённый пункт', 'Фото'];
+const L = { ts: 1, type: 2, odo: 3, code: 11, id: 12, liters: 13, adblue: 14, place: 15, photos: 16 };
+const PLACE_TYPES = { load: true, unload: true };    // для каких событий определять населённый пункт
+const PHOTO_TYPES = { fuel: true, unload: true };    // к каким событиям можно прикладывать фото (до 3)
 
 const LABELS = { start: 'Начало смены', end: 'Конец смены', load: 'Загрузка', unload: 'Разгрузка', fuel: 'Заправка' };
 
@@ -48,8 +56,11 @@ function doPost(e) {
       return out({ ok: true, plate: car.plate, driver: car.driver, state: state_(car) });
     }
     if (req.action === 'events') {
-      const saved = saveEvents_(car, req.events || []);
-      return out({ ok: true, saved: saved, state: state_(car) });
+      const r = saveEvents_(car, req.events || []);
+      return out({ ok: true, saved: r.saved, places: r.places, photos: r.photos, state: state_(car) });
+    }
+    if (req.action === 'history') {
+      return out({ ok: true, events: history_(car, Math.min(Number(req.days) || 70, 400)), state: state_(car) });
     }
     return out({ ok: false, error: 'bad_action' });
   } catch (err) {
@@ -94,13 +105,17 @@ function saveEvents_(car, events) {
   const n = sh.getLastRow() - 1;
   const have = new Set(n > 0 ? sh.getRange(2, L.id, n, 1).getValues().map(r => r[0]) : []);
   const now = new Date();
-  const saved = [], rows = [];
+  const saved = [], rows = [], places = {}, photos = {};
   events.forEach(ev => {
     if (!ev || !ev.id || !LABELS[ev.type]) return;
     saved.push(ev.id);
     if (have.has(ev.id)) return; // повторная отправка — уже записано
     have.add(ev.id);
     const hasGeo = typeof ev.lat === 'number' && typeof ev.lon === 'number';
+    const place = hasGeo && PLACE_TYPES[ev.type] ? place_(ev.lat, ev.lon) : '';
+    const urls = PHOTO_TYPES[ev.type] ? savePhotos_(car, ev) : [];
+    if (place) places[ev.id] = place;
+    if (urls.length) photos[ev.id] = urls.length;
     rows.push([
       new Date(ev.ts), LABELS[ev.type], Number(ev.odometer),
       car.plate, car.driver,                         // госномер и водитель — из таблицы, а не с телефона
@@ -109,6 +124,7 @@ function saveEvents_(car, events) {
       now, car.code, ev.id,
       ev.type === 'fuel' && Number(ev.liters) > 0 ? Number(ev.liters) : '',
       ev.type === 'fuel' && Number(ev.adblue) > 0 ? Number(ev.adblue) : '',
+      place, urls.join('\n'),
     ]);
   });
   if (rows.length) {
@@ -118,7 +134,82 @@ function saveEvents_(car, events) {
     sh.getRange(start, 1, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm');
     sh.getRange(start, 10, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
   }
-  return saved;
+  return { saved: saved, places: places, photos: photos };
+}
+
+/** Населённый пункт по координатам (геокодер Google, ответ на русском, кэш 6 ч). */
+function place_(lat, lon) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const key = 'geo_' + lat.toFixed(3) + '_' + lon.toFixed(3);
+    const hit = cache.get(key);
+    if (hit !== null) return hit;
+    const r = Maps.newGeocoder().setLanguage('ru').reverseGeocode(lat, lon);
+    let city = '', area = '', country = '';
+    if (r.status === 'OK') {
+      r.results.forEach(res => res.address_components.forEach(a => {
+        const t = a.types;
+        if (!city && (t.indexOf('locality') >= 0 || t.indexOf('postal_town') >= 0)) city = a.long_name;
+        if (!area && t.indexOf('administrative_area_level_2') >= 0) area = a.long_name;
+        if (!country && t.indexOf('country') >= 0) country = a.long_name;
+      }));
+    }
+    const s = [city || area, country].filter(String).join(', ');
+    cache.put(key, s, 21600);
+    return s;
+  } catch (err) {
+    return '';
+  }
+}
+
+/** Сохраняет до 3 фото события на Google Диск, возвращает ссылки. */
+function savePhotos_(car, ev) {
+  const list = (ev.photos || []).slice(0, 3);
+  if (!list.length) return [];
+  const folder = photoFolder_(car.plate);
+  const stamp = Utilities.formatDate(new Date(ev.ts), Session.getScriptTimeZone(), 'yyyy-MM-dd_HH-mm');
+  return list.map((d, i) => {
+    const b64 = String(d).replace(/^data:image\/[a-z]+;base64,/, '');
+    const blob = Utilities.newBlob(Utilities.base64Decode(b64), 'image/jpeg',
+      stamp + '_' + LABELS[ev.type] + '_' + Number(ev.odometer) + 'км_' + (i + 1) + '.jpg');
+    return folder.createFile(blob).getUrl();
+  });
+}
+
+function photoFolder_(plate) {
+  const props = PropertiesService.getScriptProperties();
+  let root = null;
+  try { const id = props.getProperty('PHOTO_ROOT'); if (id) root = DriveApp.getFolderById(id); } catch (err) { root = null; }
+  if (!root || root.isTrashed()) {
+    root = DriveApp.createFolder('Смена водителя — фото');
+    props.setProperty('PHOTO_ROOT', root.getId());
+  }
+  const name = plate || 'Без номера';
+  const it = root.getFoldersByName(name);
+  return it.hasNext() ? it.next() : root.createFolder(name);
+}
+
+/** События автомобиля за последние N дней — для статистики в приложении. */
+function history_(car, days) {
+  const sh = sheet_(LOG);
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  const v = sh.getRange(2, 1, n, LOG_HEAD.length).getValues();
+  const since = Date.now() - days * 24 * 3600e3;
+  const byLabel = {};
+  Object.keys(LABELS).forEach(k => { byLabel[LABELS[k]] = k; });
+  const res = [];
+  v.forEach(r => {
+    if (String(r[L.code - 1]) !== car.code || !byLabel[r[L.type - 1]]) return;
+    const t = new Date(r[L.ts - 1]);
+    if (isNaN(t) || t.getTime() < since) return;
+    res.push({
+      id: String(r[L.id - 1]), type: byLabel[r[L.type - 1]], ts: t.toISOString(), odometer: Number(r[L.odo - 1]),
+      liters: Number(r[L.liters - 1]) || 0, adblue: Number(r[L.adblue - 1]) || 0,
+      place: String(r[L.place - 1] || ''), photoCount: r[L.photos - 1] ? String(r[L.photos - 1]).split('\n').length : 0,
+    });
+  });
+  return res;
 }
 
 /** Текущее состояние автомобиля: последний одометр и открытая смена. */
