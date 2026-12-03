@@ -313,3 +313,11 @@ function randomCode_() {
   for (let i = 0; i < 6; i++) s += abc.charAt(Math.floor(Math.random() * abc.length));
   return s;
 }
+
+/** Выдать скрипту доступ к Google Диску (фото) и Картам (город по GPS).
+ *  Выполнить один раз из редактора: выбрать «authorize» → ▶ Выполнить → разрешить всё. */
+function authorize() {
+  const root = DriveApp.getRootFolder().getName();
+  const city = Maps.newGeocoder().setLanguage('ru').reverseGeocode(52.2297, 21.0122).status;
+  Logger.log('Google Диск: доступ есть (' + root + '). Геокодер: ' + city + '. Теперь: Развернуть → Управление развертываниями → ✏️ → Новая версия.');
+}
