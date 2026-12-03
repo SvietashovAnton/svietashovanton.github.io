@@ -124,6 +124,10 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
 .addph { aspect-ratio: 1 / 1; border-radius: 12px; border: 2px dashed var(--line); background: transparent; color: var(--muted);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 500 13px var(--font); cursor: pointer; }
 .addph svg { width: 30px; height: 30px; }
+.addbox { aspect-ratio: 1 / 1; display: grid; grid-template-rows: 1fr 1fr; gap: 6px; }
+.addbox .addph { aspect-ratio: auto; flex-direction: row; gap: 6px; font-size: 12px; padding: 0 4px; min-width: 0; }
+.addbox .addph svg { width: 22px; height: 22px; flex: none; }
+.addbox .addph.cam { border-style: solid; border-color: var(--fuel); color: var(--fg); }
 .log .m span.pl { color: var(--fg); }
 
 /* статистика */
@@ -209,6 +213,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5.5A2.5 2.5 0 0 1 6.5 3H20v14H6.5A2.5 2.5 0 0 0 4 19.5 2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M8 7.5h8M8 11h5"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.34 9.5 4.75 4.75 0 0 0 6.75 19z"/></symbol>
+  <symbol id="i-img" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
 </svg>
 
@@ -290,6 +295,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
     <div class="photos" id="photoBox" hidden>
       <div class="lbl" id="photoLbl">Фото (до 3)</div>
       <div class="thumbs" id="thumbs"></div>
+      <input type="file" id="photoCam" accept="image/*" capture="environment" hidden>
       <input type="file" id="photoInput" accept="image/*" multiple hidden>
     </div>
     <div class="gps wait" id="gps"><svg><use href="#i-pin"/></svg><span id="gpsText">Определяем координаты…</span></div>

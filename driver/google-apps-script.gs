@@ -34,8 +34,8 @@ const LOG_HEAD = ['Дата и время', 'Событие', 'Одометр, �
                   'Точность GPS, м', 'Карта', 'Получено сервером', 'Код', 'ID', 'Дизель, л', 'AdBlue, л',
                   'Населённый пункт', 'Фото'];
 const L = { ts: 1, type: 2, odo: 3, code: 11, id: 12, liters: 13, adblue: 14, place: 15, photos: 16 };
-const PLACE_TYPES = { load: true, unload: true };    // для каких событий определять населённый пункт
-const PHOTO_TYPES = { fuel: true, unload: true };    // к каким событиям можно прикладывать фото (до 3)
+const PLACE_TYPES = { load: true, unload: true, fuel: true };    // для каких событий определять населённый пункт
+const PHOTO_TYPES = { fuel: true, unload: true, load: true };    // к каким событиям можно прикладывать фото (до 3)
 
 const LABELS = { start: 'Начало смены', end: 'Конец смены', load: 'Загрузка', unload: 'Разгрузка', fuel: 'Заправка' };
 

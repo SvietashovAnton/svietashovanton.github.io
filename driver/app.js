@@ -5,12 +5,12 @@
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
 const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
-const APP_VERSION = '11 (03.12.2026)';
+const APP_VERSION = '12 (03.12.2026)';
 
 const TYPES = {
   start:  { color: 'var(--start)',  icon: 'i-start' },
   end:    { color: 'var(--end)',    icon: 'i-end' },
-  load:   { color: 'var(--load)',   icon: 'i-load' },
+  load:   { color: 'var(--load)',   icon: 'i-load',   photos: 'photosCargo' },
   unload: { color: 'var(--unload)', icon: 'i-unload', photos: 'photosDocs' },
   fuel:   { color: 'var(--fuel)',   icon: 'i-fuel',   photos: 'photosReceipts' },
 };
@@ -285,21 +285,26 @@ let photos = [];          // dataURL сжатых JPEG
 function renderThumbs() {
   $('thumbs').innerHTML = photos.map((p, i) =>
     `<div class="thumb"><img src="${p}" alt=""><button type="button" data-del="${i}" aria-label="${t('del')}">×</button></div>`).join('') +
-    (photos.length < MAX_PHOTOS ? `<button type="button" class="addph" id="addPhoto"><svg><use href="#i-cam"/></svg>${t('add')}</button>` : '');
+    (photos.length < MAX_PHOTOS ? `<div class="addbox">` +
+      `<button type="button" class="addph cam" id="addCam"><svg><use href="#i-cam"/></svg>${t('camera')}</button>` +
+      `<button type="button" class="addph" id="addGal"><svg><use href="#i-img"/></svg>${t('gallery')}</button></div>` : '');
 }
 $('thumbs').addEventListener('click', ev => {
   const del = ev.target.closest('[data-del]');
   if (del) { photos.splice(Number(del.dataset.del), 1); renderThumbs(); return; }
-  if (ev.target.closest('#addPhoto')) $('photoInput').click();
+  if (ev.target.closest('#addCam')) $('photoCam').click();
+  if (ev.target.closest('#addGal')) $('photoInput').click();
 });
-$('photoInput').addEventListener('change', async ev => {
+const onPhotos = async ev => {
   const files = [...ev.target.files].slice(0, MAX_PHOTOS - photos.length);
   ev.target.value = '';
   for (const f of files) {
     try { photos.push(await compressPhoto(f)); } catch { toast(t('photoErr'), 'bad'); }
   }
   renderThumbs();
-});
+};
+$('photoInput').addEventListener('change', onPhotos);
+$('photoCam').addEventListener('change', onPhotos);  // съёмка камерой прямо из приложения
 // уменьшаем до 1600 px по длинной стороне, JPEG ~0.7 → обычно 150–350 КБ
 function compressPhoto(file) {
   return new Promise((res, rej) => {
@@ -511,7 +516,7 @@ function eventLine(e, st) {
     const s = st.shiftByEnd.get(e.id);
     parts.push(t('shiftDur', { d: fmtDur(new Date(s.end.ts) - new Date(s.start.ts)), k: `<b>${kmU(s.km)}</b>` }));
   }
-  if (e.type === 'load' || e.type === 'unload') parts.push(e.place ? esc(e.place) : (e.lat != null ? `${e.lat.toFixed(3)}, ${e.lon.toFixed(3)}` : t('noGps')));
+  if (e.type === 'load' || e.type === 'unload' || e.type === 'fuel') parts.push(e.place ? esc(e.place) : (e.lat != null ? `${e.lat.toFixed(3)}, ${e.lon.toFixed(3)}` : t('noGps')));
   if (e.type === 'fuel') {
     if (e.liters) parts.push(`${t('diesel')} ${lU(e.liters)}`);
     if (e.adblue) parts.push(`AdBlue ${lU(e.adblue)}`);
