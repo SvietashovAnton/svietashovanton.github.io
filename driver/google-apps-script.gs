@@ -57,7 +57,7 @@ function doPost(e) {
     }
     if (req.action === 'events') {
       const r = saveEvents_(car, req.events || []);
-      return out({ ok: true, saved: r.saved, places: r.places, photos: r.photos, state: state_(car) });
+      return out({ ok: true, saved: r.saved, places: r.places, photos: r.photos, photoErr: r.photoErr, state: state_(car) });
     }
     if (req.action === 'history') {
       return out({ ok: true, events: history_(car, Math.min(Number(req.days) || 70, 400)), state: state_(car) });
@@ -103,19 +103,35 @@ function findCar_(code) {
 function saveEvents_(car, events) {
   const sh = sheet_(LOG);
   const n = sh.getLastRow() - 1;
-  const have = new Set(n > 0 ? sh.getRange(2, L.id, n, 1).getValues().map(r => r[0]) : []);
+  const ids = n > 0 ? sh.getRange(2, L.id, n, 1).getValues().map(r => r[0]) : [];
+  const have = new Map(ids.map((id, i) => [id, i + 2]));   // ID → номер строки
   const now = new Date();
-  const saved = [], rows = [], places = {}, photos = {};
+  const saved = [], rows = [], places = {}, photos = {}, photoErr = {};
+  // фото не должны мешать записи события: при ошибке Диска строка сохраняется, фото ждут на телефоне
+  const tryPhotos = ev => {
+    if (!PHOTO_TYPES[ev.type] || !(ev.photos || []).length) return [];
+    try { return savePhotos_(car, ev); } catch (err) { photoErr[ev.id] = String(err).slice(0, 300); return null; }
+  };
   events.forEach(ev => {
     if (!ev || !ev.id || !LABELS[ev.type]) return;
     saved.push(ev.id);
-    if (have.has(ev.id)) return; // повторная отправка — уже записано
-    have.add(ev.id);
+    if (have.has(ev.id)) {                 // повторная отправка — строка уже есть
+      if ((ev.photos || []).length && have.get(ev.id) > 1) {      // телефон досылает фото, которые раньше не удалось сохранить
+        const cell = sh.getRange(have.get(ev.id), L.photos);
+        if (!/^https?:/.test(String(cell.getValue()))) {
+          const urls = tryPhotos(ev);
+          if (urls) { cell.setValue(urls.join('\n')); photos[ev.id] = urls.length; }
+        } else photos[ev.id] = String(cell.getValue()).split('\n').length;
+      }
+      return;
+    }
+    have.set(ev.id, -1);
     const hasGeo = typeof ev.lat === 'number' && typeof ev.lon === 'number';
     const place = hasGeo && PLACE_TYPES[ev.type] ? place_(ev.lat, ev.lon) : '';
-    const urls = PHOTO_TYPES[ev.type] ? savePhotos_(car, ev) : [];
+    let urls = tryPhotos(ev);
+    if (urls === null) urls = ['⚠ Фото не сохранены, ждут на телефоне: ' + photoErr[ev.id]];
     if (place) places[ev.id] = place;
-    if (urls.length) photos[ev.id] = urls.length;
+    if (urls.length && !photoErr[ev.id]) photos[ev.id] = urls.length;
     rows.push([
       new Date(ev.ts), LABELS[ev.type], Number(ev.odometer),
       car.plate, car.driver,                         // госномер и водитель — из таблицы, а не с телефона
@@ -136,7 +152,7 @@ function saveEvents_(car, events) {
     sh.getRange(start, 10, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
     sh.getRange(start, L.pressed, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm');
   }
-  return { saved: saved, places: places, photos: photos };
+  return { saved: saved, places: places, photos: photos, photoErr: photoErr };
 }
 
 /** Населённый пункт по координатам (геокодер Google, ответ на русском, кэш 6 ч). */
@@ -208,7 +224,7 @@ function history_(car, days) {
     res.push({
       id: String(r[L.id - 1]), type: byLabel[r[L.type - 1]], ts: t.toISOString(), odometer: Number(r[L.odo - 1]),
       liters: Number(r[L.liters - 1]) || 0, adblue: Number(r[L.adblue - 1]) || 0,
-      place: String(r[L.place - 1] || ''), photoCount: r[L.photos - 1] ? String(r[L.photos - 1]).split('\n').length : 0,
+      place: String(r[L.place - 1] || ''), photoCount: /^https?:/.test(String(r[L.photos - 1])) ? String(r[L.photos - 1]).split('\n').length : 0,
       pressed: r[L.pressed - 1] instanceof Date ? r[L.pressed - 1].toISOString() : undefined,
     });
   });

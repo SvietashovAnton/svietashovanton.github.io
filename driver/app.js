@@ -5,7 +5,7 @@
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
 const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
-const APP_VERSION = '15 (03.12.2026)';
+const APP_VERSION = '16 (03.12.2026)';
 
 const TYPES = {
   start:  { color: 'var(--start)',  icon: 'i-start' },
@@ -224,7 +224,7 @@ function render() {
     const coords = e.lat != null ? `${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}` : t('noGps');
     const geo = (e.place ? `<span class="pl">${esc(e.place)}</span> · ` : '') + coords;
     const ph = photoN(e) ? ` · <span class="nw">📷${photoN(e)}</span>` : '';
-    const st = e.synced ? `<i class="ok" title="${t('inSheet')}">✓</i>` : `<i class="wait" title="${t('waitNet')}">⏳</i>`;
+    const st = e.synced ? `<i class="ok" title="${t('inSheet')}">✓</i>` : e.rowSaved ? `<i class="ok" title="${t('inSheet')}">✓</i><i class="wait">📷⏳</i>` : `<i class="wait" title="${t('waitNet')}">⏳</i>`;
     return `<li><span class="ic" style="background:${ty.color}"><svg><use href="#${ty.icon}"/></svg></span>
       <div class="m"><b>${ty.label}${e.type === 'fuel' ? fuelText(e) : ''} ${st}</b><span>${geo}${ph}</span></div>
       <div class="r">${kmU(e.odometer)}<small${e.pressed ? ` class="fixed" title="${t('timeFixed')}"` : ''}>${e.pressed ? '✎ ' : ''}${fmtDate(d)} ${fmtTime(d)}</small></div></li>`;
@@ -411,7 +411,7 @@ $('evForm').addEventListener('submit', async ev => {
   toast(t('sending', { l: label }));
   const ok = await sync();
   if (ok === true) toast(t('savedCloud', { l: label }));
-  else if (ok !== 'revoked') toast(t('savedLocal', { l: label }), 'warn');
+  else if (ok !== 'revoked') toast(lastSyncErr && rec.rowSaved ? lastSyncErr : t('savedLocal', { l: label }), 'warn', lastSyncErr ? 9000 : 3200);
 });
 
 /* ---------- отправка в таблицу ---------- */
@@ -421,6 +421,7 @@ function sync() {
   if (!account) return Promise.resolve(false);
   if (syncing) return syncing.then(() => sync()); // дождаться текущей отправки, затем дослать новое
   if (!pending().length) return Promise.resolve(true);
+  let photoFail = '';
   syncing = (async () => {
     try {
       // отправляем частями до ~3 МБ (фото), по порядку
@@ -433,27 +434,32 @@ function sync() {
         }
         const j = await api('events', {
           code: account.code,
-          events: batch.map(({ synced, code, photoCount, place, ...e }) => e),
+          events: batch.map(({ synced, code, photoCount, place, rowSaved, ...e }) => e),
         });
-        const saved = new Set(j.saved || batch.map(e => e.id));
+        const saved = new Set(j.saved || batch.map(e => e.id)), pErr = j.photoErr || {};
         for (const e of batch) if (saved.has(e.id)) {
-          e.synced = true;
           if (j.places && j.places[e.id]) e.place = j.places[e.id];
-          if (e.photos) { e.photoCount = e.photos.length; delete e.photos; } // фото уже на Диске — память телефона освобождаем
+          if (pErr[e.id] && e.photos) {
+            // запись в таблице есть, а фото сервер сохранить не смог — храним фото и досылаем позже
+            e.rowSaved = true; photoFail = pErr[e.id];
+          } else {
+            e.synced = true; delete e.rowSaved;
+            if (e.photos) { e.photoCount = e.photos.length; delete e.photos; } // фото уже на Диске — память телефона освобождаем
+          }
           await putEvent(e);
         }
         applyServerState(j.state);
-        if (!saved.size) break;
+        if (!saved.size || photoFail) break;          // фото не прошли — не крутимся, повторим при следующей отправке
       }
       await pruneSynced();
-      lastSyncErr = '';
+      lastSyncErr = photoFail ? t('photosWait', { m: photoFail }) : '';
       return pending().length === 0;
     } catch (e) {
       if (e.code === 'not_found' || e.code === 'disabled') {
         unbind(t('revoked'));
         return 'revoked';
       }
-      lastSyncErr = navigator.onLine ? String(e.message || e) : '';
+      lastSyncErr = navigator.onLine ? t('serverErr', { m: String(e.message || e) }) : '';
       return false;
     } finally { syncing = null; render(); }
   })();
@@ -472,7 +478,7 @@ $('cloudBtn').addEventListener('click', async () => {
   toast(t('sendingAll'));
   const ok = await sync();
   if (ok === true) toast(t('sentN', { n }));
-  else if (ok !== 'revoked') toast(navigator.onLine && lastSyncErr ? t('serverErr', { m: lastSyncErr }) : t(navigator.onLine ? 'serverDown' : 'noNet'), 'warn', 9000);
+  else if (ok !== 'revoked') toast(navigator.onLine && lastSyncErr ? lastSyncErr : t(navigator.onLine ? 'serverDown' : 'noNet'), 'warn', 9000);
 });
 window.addEventListener('online', () => sync());
 window.addEventListener('offline', render);
