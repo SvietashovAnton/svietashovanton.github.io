@@ -5,7 +5,7 @@
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
 const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
-const APP_VERSION = '12 (03.12.2026)';
+const APP_VERSION = '13 (03.12.2026)';
 
 const TYPES = {
   start:  { color: 'var(--start)',  icon: 'i-start' },
@@ -100,9 +100,10 @@ function openShift() {
 /* ---------- режим труда и отдыха (Регламент ЕС 561/2006) ----------
    Смена до 13 ч → после неё обычная пауза 11 ч.
    Смена до 15 ч → сокращённая (короткая) пауза 9 ч, не больше 3 раз за неделю (пн 00:00 – вс 24:00).
-   Короткая пауза засчитывается, если смена > 13 ч или отдых до следующей смены < 11 ч. */
+   Перерыв между сменами меньше 9 ч — это не отдых: смены объединяются в одну (отсчёт 13/15 ч идёт с первой).
+   Короткая пауза засчитывается, если смена > 13 ч или отдых до следующей смены от 9 до 11 ч. */
 const H = 3600e3;
-const RULES = { normal: 13, extended: 15, reducedPerWeek: 3, fullRest: 11 };
+const RULES = { normal: 13, extended: 15, reducedPerWeek: 3, fullRest: 11, minRest: 9 };
 
 function weekStart(d) {
   const w = new Date(d); w.setHours(0, 0, 0, 0);
@@ -124,9 +125,19 @@ function shiftsList() {
   }
   return list.sort((a, b) => a.start.localeCompare(b.start));
 }
+// периоды работы: смены, между которыми был перерыв меньше 9 ч, — одна смена
+function dutyList() {
+  const out = [];
+  for (const s of shiftsList()) {
+    const last = out[out.length - 1];
+    if (last && last.end && new Date(s.start) - new Date(last.end) < RULES.minRest * H) { last.end = s.end; last.parts++; }
+    else out.push({ start: s.start, end: s.end, parts: 1 });
+  }
+  return out;
+}
 // сколько коротких пауз 9 ч уже использовано на этой неделе
 function reducedUsed(now, skipOpen) {
-  const list = shiftsList(), ws = weekStart(now);
+  const list = dutyList(), ws = weekStart(now);
   let used = 0;
   list.forEach((s, i) => {
     const st = new Date(s.start);
@@ -174,13 +185,17 @@ function render() {
   const sh = openShift(), lo = lastOdo();
   $('status').classList.toggle('on', !!sh);
   if (sh) {
-    const now = new Date(), d = new Date(sh.ts);
+    const now = new Date(), per = dutyList().pop();
+    // если перерыв перед этой сменой был меньше 9 ч — отсчёт с начала первой части
+    const merged = per && !per.end && per.parts > 1 && new Date(per.start) < new Date(sh.ts);
+    const d = new Date(merged ? per.start : sh.ts);
     const usedBefore = reducedUsed(now, true);                 // без текущей смены
     const thisLong = now - d > RULES.normal * H;               // текущая смена уже длиннее 13 ч
     const left = Math.max(0, RULES.reducedPerWeek - usedBefore - (thisLong ? 1 : 0));
     const noReduced = usedBefore >= RULES.reducedPerWeek;
     $('statusT').textContent = t('shiftSince', { t: fmtWhen(d, now) });
     $('statusS').innerHTML =
+      (merged ? `<div class="lim-note">${esc(t('mergedNote', { n: RULES.minRest }))}</div>` : '') +
       limitLine(t('limit', { n: RULES.normal }), new Date(+d + RULES.normal * H), now) +
       limitLine(t('limit', { n: RULES.extended }), new Date(+d + RULES.extended * H), now,
         noReduced ? t('noReduced') : '') +
