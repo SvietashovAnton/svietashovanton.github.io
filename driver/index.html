@@ -114,6 +114,39 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
 .kv dt { color: var(--muted); } .kv dd { margin: 0; text-align: right; font-weight: 600; word-break: break-word; }
 .small { font-size: 12px; color: var(--muted); margin-top: 10px; }
 
+.photos { margin-top: 12px; }
+.photos .lbl { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.thumb { position: relative; aspect-ratio: 1 / 1; border-radius: 12px; overflow: hidden; background: var(--surface-2); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb button { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border-radius: 50%; border: 0;
+  background: rgb(0 0 0 / .65); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+.addph { aspect-ratio: 1 / 1; border-radius: 12px; border: 2px dashed var(--line); background: transparent; color: var(--muted);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 500 13px var(--font); cursor: pointer; }
+.addph svg { width: 30px; height: 30px; }
+.log .m span.pl { color: var(--fg); }
+
+/* статистика */
+.topbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.topbar h1 { font-size: 20px; margin: 0; flex: 1; }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.tile span { display: block; color: var(--muted); font-size: 13px; }
+.tile b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.mhead { margin: 22px 0 6px; font-size: 18px; font-weight: 700; display: flex; justify-content: space-between; gap: 10px; }
+.mhead small { color: var(--muted); font-size: 13px; font-weight: 500; text-align: right; }
+.whead { margin: 14px 0 6px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em;
+  display: flex; justify-content: space-between; }
+.whead b { color: var(--fg); }
+.day { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; }
+.day .dh { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 6px; }
+.day .dh span:first-child::first-letter { text-transform: uppercase; }
+.ev { display: grid; grid-template-columns: 22px 44px 1fr; gap: 6px; align-items: start; font-size: 14px; padding: 3px 0; }
+.ev svg { width: 18px; height: 18px; margin-top: 1px; }
+.ev time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ev .x { color: var(--muted); }
+.stmsg { color: var(--muted); text-align: center; padding: 10px; font-size: 13px; }
+
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(160%);
   background: #f1f5f9; color: #0f172a; padding: 12px 18px; border-radius: 14px; font-weight: 600; transition: transform .25s;
   width: max-content; max-width: calc(100% - 32px); z-index: 10; text-align: center; }
@@ -128,6 +161,9 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   <symbol id="i-load" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/><path d="M12 1v6m-2.5-2.5L12 7l2.5-2.5" stroke-width="1.8"/></symbol>
   <symbol id="i-unload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10 12 5 3 10v7l9 5 9-5z"/><path d="M3 10l9 5 9-5M12 15v7"/><path d="M19 1v6m-2.5-2.5L19 7l2.5-2.5" stroke-width="1.8" transform="rotate(180 19 4)"/></symbol>
   <symbol id="i-fuel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M4 10h11"/><path d="M15 8h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8.5L19 5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.34 9.5 4.75 4.75 0 0 0 6.75 19z"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
@@ -150,6 +186,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   <header>
     <div class="who"><b id="plate">—</b><span id="driver">—</span></div>
     <div style="display:flex;gap:8px">
+      <button class="iconbtn" id="statsBtn" aria-label="Статистика"><svg><use href="#i-chart"/></svg></button>
       <button class="iconbtn" id="cloudBtn" aria-label="Отправка в облако"><svg><use href="#i-cloud"/></svg></button>
       <button class="iconbtn" id="accBtn" aria-label="Аккаунт"><svg><use href="#i-user"/></svg></button>
     </div>
@@ -172,6 +209,17 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   <ul class="log" id="log"></ul>
 </div>
 
+<!-- Статистика -->
+<div class="wrap" id="statsView" hidden>
+  <div class="topbar">
+    <button class="iconbtn" id="statsBack" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+    <h1>Статистика</h1>
+  </div>
+  <div class="tiles" id="stTiles"></div>
+  <div class="stmsg" id="stMsg"></div>
+  <div id="stList"></div>
+</div>
+
 <!-- Запись события -->
 <dialog id="evDlg">
   <form class="sheet" method="dialog" id="evForm">
@@ -185,6 +233,11 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
       <div><label for="evAdblue">AdBlue, л</label><input type="number" inputmode="decimal" id="evAdblue" min="0" max="500" step="0.01" placeholder="0"></div>
     </div>
     <div class="hint" id="fuelHint" hidden>Укажите литры дизеля и/или AdBlue</div>
+    <div class="photos" id="photoBox" hidden>
+      <div class="lbl" id="photoLbl">Фото (до 3)</div>
+      <div class="thumbs" id="thumbs"></div>
+      <input type="file" id="photoInput" accept="image/*" multiple hidden>
+    </div>
     <div class="gps wait" id="gps"><svg><use href="#i-pin"/></svg><span id="gpsText">Определяем координаты…</span></div>
     <div class="row">
       <button class="btn sec" value="cancel" formnovalidate>Отмена</button>

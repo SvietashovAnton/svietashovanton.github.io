@@ -5,14 +5,14 @@
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
 const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
-const APP_VERSION = '6 (03.12.2026)';
+const APP_VERSION = '7 (03.12.2026)';
 
 const TYPES = {
   start:  { label: 'Начало смены', color: 'var(--start)',  icon: 'i-start' },
   end:    { label: 'Конец смены',  color: 'var(--end)',    icon: 'i-end' },
   load:   { label: 'Загрузка',     color: 'var(--load)',   icon: 'i-load' },
-  unload: { label: 'Разгрузка',    color: 'var(--unload)', icon: 'i-unload' },
-  fuel:   { label: 'Заправка',     color: 'var(--fuel)',   icon: 'i-fuel' },
+  unload: { label: 'Разгрузка',    color: 'var(--unload)', icon: 'i-unload', photos: 'Фото документов' },
+  fuel:   { label: 'Заправка',     color: 'var(--fuel)',   icon: 'i-fuel',   photos: 'Фото чеков' },
 };
 
 const $ = id => document.getElementById(id);
@@ -40,12 +40,14 @@ function saveAccount() { try { localStorage.setItem(ACC_KEY, JSON.stringify(acco
 /* ---------- сервер (Google Apps Script) ---------- */
 async function api(action, data = {}) {
   if (!API) throw new Error('Не указан адрес сервера (config.js)');
-  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);
+  const body = JSON.stringify({ action, ...data });
+  // тайм-аут растёт с размером запроса (фото): 20 с + 1 с на каждые 50 КБ
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 20000 + body.length / 50e3 * 1000);
   try {
     const r = await fetch(API, {
       method: 'POST', signal: ctl.signal,
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // без CORS-preflight
-      body: JSON.stringify({ action, ...data }),
+      body,
     });
     const j = await r.json();
     if (!j.ok) { const e = new Error(j.message || j.error || 'Ошибка сервера'); e.code = j.error; throw e; }
@@ -154,10 +156,11 @@ function applyServerState(st) {
 
 /* ---------- отображение ---------- */
 const pending = () => events.filter(e => !e.synced);
+const photoN = e => e.photoCount || (e.photos ? e.photos.length : 0);
 
 function render() {
   const bound = !!account;
-  $('bindView').hidden = bound; $('mainView').hidden = !bound;
+  $('bindView').hidden = bound; $('mainView').hidden = !bound || statsOpen; $('statsView').hidden = !bound || !statsOpen;
   if (!bound) return;
 
   $('plate').textContent = account.plate || account.code;
@@ -192,10 +195,12 @@ function render() {
   const list = events.slice(-50).reverse();
   $('log').innerHTML = list.length ? list.map(e => {
     const t = TYPES[e.type], d = new Date(e.ts);
-    const geo = e.lat != null ? `${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}` : 'без GPS';
+    const coords = e.lat != null ? `${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}` : 'без GPS';
+    const geo = (e.place ? `<span class="pl">${esc(e.place)}</span> · ` : '') + coords;
+    const ph = photoN(e) ? ` · 📷${photoN(e)}` : '';
     const st = e.synced ? '<i class="ok" title="в таблице">✓</i>' : '<i class="wait" title="ждёт связи">⏳</i>';
     return `<li><span class="ic" style="background:${t.color}"><svg><use href="#${t.icon}"/></svg></span>
-      <div class="m"><b>${t.label}${e.type === 'fuel' ? fuelText(e) : ''} ${st}</b><span>${geo}</span></div>
+      <div class="m"><b>${t.label}${e.type === 'fuel' ? fuelText(e) : ''} ${st}</b><span>${geo}${ph}</span></div>
       <div class="r">${km(e.odometer)} км<small>${fmtDate(d)} ${fmtTime(d)}</small></div></li>`;
   }).join('') : '<li class="empty">Записей на этом телефоне пока нет</li>';
 }
@@ -258,6 +263,8 @@ function openEvent(type) {
   tick(); clock = setInterval(tick, 5000);
   $('evOdo').value = ''; $('evLiters').value = ''; $('evAdblue').value = ''; $('fuelHint').hidden = true;
   $('fuelBox').hidden = type !== 'fuel';
+  photos = []; $('photoBox').hidden = !t.photos;
+  if (t.photos) { $('photoLbl').textContent = `${t.photos} (до ${MAX_PHOTOS}, необязательно)`; renderThumbs(); }
   const lo = lastOdo();
   $('odoHint').className = 'hint';
   $('odoHint').textContent = lo != null ? `Предыдущее значение: ${km(lo)} км` : '';
@@ -265,7 +272,44 @@ function openEvent(type) {
   startGPS(); $('evDlg').showModal();
   setTimeout(() => $('evOdo').focus(), 50);
 }
-$('evDlg').addEventListener('close', () => { stopGPS(); clearInterval(clock); });
+$('evDlg').addEventListener('close', () => { stopGPS(); clearInterval(clock); photos = []; });
+
+/* ---------- фото (чеки, документы) ---------- */
+const MAX_PHOTOS = 3;
+let photos = [];          // dataURL сжатых JPEG
+function renderThumbs() {
+  $('thumbs').innerHTML = photos.map((p, i) =>
+    `<div class="thumb"><img src="${p}" alt=""><button type="button" data-del="${i}" aria-label="Удалить">×</button></div>`).join('') +
+    (photos.length < MAX_PHOTOS ? `<button type="button" class="addph" id="addPhoto"><svg><use href="#i-cam"/></svg>Добавить</button>` : '');
+}
+$('thumbs').addEventListener('click', ev => {
+  const del = ev.target.closest('[data-del]');
+  if (del) { photos.splice(Number(del.dataset.del), 1); renderThumbs(); return; }
+  if (ev.target.closest('#addPhoto')) $('photoInput').click();
+});
+$('photoInput').addEventListener('change', async ev => {
+  const files = [...ev.target.files].slice(0, MAX_PHOTOS - photos.length);
+  ev.target.value = '';
+  for (const f of files) {
+    try { photos.push(await compressPhoto(f)); } catch { toast('Не удалось открыть фото', 'bad'); }
+  }
+  renderThumbs();
+});
+// уменьшаем до 1600 px по длинной стороне, JPEG ~0.7 → обычно 150–350 КБ
+function compressPhoto(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
+    img.src = url;
+  });
+}
 ['evLiters', 'evAdblue'].forEach(id => $(id).addEventListener('input', () => { $('fuelHint').hidden = true; }));
 
 $('evForm').addEventListener('submit', async ev => {
@@ -292,6 +336,7 @@ $('evForm').addEventListener('submit', async ev => {
     id: uid(), code: account.code, type: curType, ts: when.toISOString(),
     date: fmtDate(when), time: fmtTime(when), odometer: odo,
     ...(curType === 'fuel' ? { liters, adblue } : {}),
+    ...(photos.length ? { photos: photos.slice(), photoCount: photos.length } : {}),
     lat: geo ? geo.lat : null, lon: geo ? geo.lon : null, accuracy: geo ? geo.acc : null,
     synced: false,
   };
@@ -311,17 +356,31 @@ let syncing = null;
 function sync() {
   if (!account) return Promise.resolve(false);
   if (syncing) return syncing.then(() => sync()); // дождаться текущей отправки, затем дослать новое
-  const batch = pending();
-  if (!batch.length) return Promise.resolve(true);
+  if (!pending().length) return Promise.resolve(true);
   syncing = (async () => {
     try {
-      const j = await api('events', {
-        code: account.code,
-        events: batch.map(({ synced, code, ...e }) => e),
-      });
-      const saved = new Set(j.saved || batch.map(e => e.id));
-      for (const e of batch) if (saved.has(e.id)) { e.synced = true; await putEvent(e); }
-      applyServerState(j.state);
+      // отправляем частями до ~3 МБ (фото), по порядку
+      while (pending().length) {
+        const batch = []; let size = 0;
+        for (const e of pending()) {
+          const s = JSON.stringify(e).length;
+          if (batch.length && size + s > 3e6) break;
+          batch.push(e); size += s;
+        }
+        const j = await api('events', {
+          code: account.code,
+          events: batch.map(({ synced, code, photoCount, place, ...e }) => e),
+        });
+        const saved = new Set(j.saved || batch.map(e => e.id));
+        for (const e of batch) if (saved.has(e.id)) {
+          e.synced = true;
+          if (j.places && j.places[e.id]) e.place = j.places[e.id];
+          if (e.photos) { e.photoCount = e.photos.length; delete e.photos; } // фото уже на Диске — память телефона освобождаем
+          await putEvent(e);
+        }
+        applyServerState(j.state);
+        if (!saved.size) break;
+      }
       await pruneSynced();
       return pending().length === 0;
     } catch (e) {
@@ -388,6 +447,122 @@ $('unbindBtn').addEventListener('click', () => {
 });
 
 document.querySelectorAll('.act').forEach(b => b.addEventListener('click', () => openEvent(b.dataset.type)));
+
+/* ---------- статистика ----------
+   История за 70 дней из таблицы + записи на телефоне (в т.ч. ещё не отправленные). */
+const HIST_KEY = 'ds-history';
+let statsOpen = false;
+function loadHistCache() {
+  try { const h = JSON.parse(localStorage.getItem(HIST_KEY) || 'null'); return h && account && h.code === account.code ? h : null; }
+  catch { return null; }
+}
+function mergedEvents() {
+  const map = new Map();
+  const h = loadHistCache();
+  if (h) h.events.forEach(e => map.set(e.id, e));
+  events.forEach(e => { const s = map.get(e.id); map.set(e.id, s ? { ...s, ...e, place: e.place || s.place } : e); });
+  return [...map.values()].sort((a, b) => a.ts.localeCompare(b.ts));
+}
+const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const fmtDur = ms => { const m = Math.round(ms / 60e3); return `${Math.floor(m / 60)} ч ${pad(m % 60)} мин`; };
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const icon = (id, color) => `<svg style="color:${color}"><use href="#${id}"/></svg>`;
+
+function buildStats(list) {
+  // смены: км = одометр конца − одометр начала (для идущей смены — по последней записи)
+  const shifts = []; let cur = null;
+  for (const e of list) {
+    if (e.type === 'start') { cur = { start: e, end: null, maxOdo: e.odometer }; shifts.push(cur); }
+    else if (cur) { cur.maxOdo = Math.max(cur.maxOdo, e.odometer); if (e.type === 'end') { cur.end = e; cur = null; } }
+  }
+  shifts.forEach(s => { s.km = Math.max(0, (s.end ? s.end.odometer : s.maxOdo) - s.start.odometer); });
+  const shiftByEnd = new Map(shifts.filter(s => s.end).map(s => [s.end.id, s]));
+  const days = new Map(), weeks = new Map(), months = new Map();
+  const bucket = (m, k, init) => { if (!m.has(k)) m.set(k, init()); return m.get(k); };
+  const tot = () => ({ km: 0, liters: 0, adblue: 0 });
+  for (const e of list) {
+    const d = new Date(e.ts);
+    bucket(days, dayKey(d), () => ({ date: d, events: [], km: 0 })).events.push(e);
+    if (e.type === 'fuel') {
+      for (const t of [bucket(weeks, dayKey(weekStart(d)), tot), bucket(months, monthKey(d), tot)]) {
+        t.liters += Number(e.liters) || 0; t.adblue += Number(e.adblue) || 0;
+      }
+    }
+  }
+  for (const s of shifts) {    // пробег смены относим ко дню, неделе и месяцу её начала
+    const d = new Date(s.start.ts);
+    days.get(dayKey(d)).km += s.km;
+    bucket(weeks, dayKey(weekStart(d)), tot).km += s.km;
+    bucket(months, monthKey(d), tot).km += s.km;
+  }
+  return { days, weeks, months, shiftByEnd };
+}
+
+function eventLine(e, st) {
+  const t = TYPES[e.type], d = new Date(e.ts), parts = [];
+  if (e.type === 'start' || e.type === 'end') parts.push(`${km(e.odometer)} км`);
+  if (e.type === 'end' && st.shiftByEnd.has(e.id)) {
+    const s = st.shiftByEnd.get(e.id);
+    parts.push(`смена ${fmtDur(new Date(s.end.ts) - new Date(s.start.ts))}, <b>${km(s.km)} км</b>`);
+  }
+  if (e.type === 'load' || e.type === 'unload') parts.push(e.place ? esc(e.place) : (e.lat != null ? `${e.lat.toFixed(3)}, ${e.lon.toFixed(3)}` : 'без GPS'));
+  if (e.type === 'fuel') {
+    if (e.liters) parts.push(`дизель ${num(e.liters)} л`);
+    if (e.adblue) parts.push(`AdBlue ${num(e.adblue)} л`);
+  }
+  if (photoN(e)) parts.push(`📷${photoN(e)}`);
+  return `<div class="ev">${icon(t.icon, t.color)}<time>${fmtTime(d)}</time><div>${t.label}${parts.length ? ' <span class="x">· ' + parts.join(' · ') + '</span>' : ''}</div></div>`;
+}
+
+function renderStats() {
+  const list = mergedEvents(), st = buildStats(list), now = new Date();
+  const wk = st.weeks.get(dayKey(weekStart(now))) || { km: 0 }, mo = st.months.get(monthKey(now)) || { km: 0, liters: 0, adblue: 0 };
+  $('stTiles').innerHTML =
+    `<div class="tile"><span>Эта неделя</span><b>${km(wk.km)} км</b></div>` +
+    `<div class="tile"><span>${cap(now.toLocaleDateString('ru-RU', { month: 'long' }))}</span><b>${km(mo.km)} км</b></div>` +
+    `<div class="tile"><span>Дизель за месяц</span><b>${num(mo.liters)} л</b></div>` +
+    `<div class="tile"><span>AdBlue за месяц</span><b>${num(mo.adblue)} л</b></div>`;
+  let html = '', lastM = '', lastW = '';
+  [...st.days.values()].sort((a, b) => b.date - a.date).forEach(day => {
+    const d = day.date, mk = monthKey(d), ws = weekStart(d), wkey = dayKey(ws);
+    if (mk !== lastM) {
+      const m = st.months.get(mk);
+      html += `<div class="mhead"><span>${cap(d.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(' г.', ''))}</span>` +
+        `<small>${km(m.km)} км<br>дизель ${num(m.liters)} л · AdBlue ${num(m.adblue)} л</small></div>`;
+      lastM = mk; lastW = '';
+    }
+    if (wkey !== lastW) {
+      const we = new Date(ws); we.setDate(we.getDate() + 6);
+      const fmt = x => `${pad(x.getDate())}.${pad(x.getMonth() + 1)}`;
+      html += `<div class="whead"><span>Неделя ${fmt(ws)} – ${fmt(we)}</span><b>${km(st.weeks.get(wkey).km)} км</b></div>`;
+      lastW = wkey;
+    }
+    html += `<div class="day"><div class="dh"><span>${d.toLocaleDateString('ru-RU', { weekday: 'long', day: '2-digit', month: '2-digit' })}</span>` +
+      `<span>${day.km ? km(day.km) + ' км' : ''}</span></div>${day.events.map(e => eventLine(e, st)).join('')}</div>`;
+  });
+  $('stList').innerHTML = html || '<div class="stmsg">Записей пока нет</div>';
+}
+
+async function openStats() {
+  statsOpen = true; $('mainView').hidden = true; $('statsView').hidden = false; window.scrollTo(0, 0);
+  renderStats();
+  $('stMsg').textContent = 'Обновляем из таблицы…';
+  try {
+    await sync();
+    const j = await api('history', { code: account.code, days: 70 });
+    try { localStorage.setItem(HIST_KEY, JSON.stringify({ code: account.code, at: Date.now(), events: j.events })); } catch {}
+    applyServerState(j.state);
+    $('stMsg').textContent = '';
+  } catch {
+    const h = loadHistCache();
+    $('stMsg').textContent = 'Нет связи — показаны сохранённые данные' + (h ? ` от ${fmtDate(new Date(h.at))} ${fmtTime(new Date(h.at))}` : '');
+  }
+  if (statsOpen) renderStats();
+}
+function closeStats() { statsOpen = false; $('statsView').hidden = true; render(); }
+$('statsBtn').addEventListener('click', openStats);
+$('statsBack').addEventListener('click', closeStats);
 
 /* ---------- старт ---------- */
 (async () => {
