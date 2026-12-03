@@ -64,9 +64,8 @@ const RT = {
         '<b>Регулярный</b> — не менее <b>45 ч</b>, <b>сокращённый</b> — не менее <b>24 ч</b>.',
         'Начать еженедельный отдых нужно не позднее чем через <b>6 периодов по 24 ч</b> (6 × 24) после окончания предыдущего.',
         'За любые 2 недели подряд: 2 регулярных отдыха или 1 регулярный + 1 сокращённый.',
-        'Сокращение компенсируется одним блоком, присоединённым к другому отдыху не менее 9 ч, до конца <b>3-й недели</b> после неё.',
+        'Компенсация сокращённого еженедельного отдыха — <b>не позднее конца 3-й недели</b> после той недели, в которой был сокращённый отдых. Компенсируется одним блоком, присоединённым к другому отдыху не менее 9 ч.',
         'Международные перевозки: можно 2 сокращённых отдыха подряд вне страны базы, если за 4 недели подряд есть минимум 4 еженедельных отдыха, из них не менее 2 регулярных. Компенсация — перед следующим регулярным отдыхом.',
-        '<b>Регулярный еженедельный отдых (45 ч и больше) в кабине проводить нельзя</b> — только в жилье с удобствами за счёт работодателя.',
         'Отдых, приходящийся на 2 недели, засчитывается в одну из них.',
       ] },
       { h: 'Возвращение домой', li: [
@@ -80,7 +79,7 @@ const RT = {
       ] },
       { h: 'Тахограф', li: [
         'При проверке водитель должен предъявить записи за текущий день и предыдущие <b>56 дней</b>: карта водителя, распечатки, ручные записи.',
-        'Пересечение границы: отметить страну на первой подходящей остановке после границы (умный тахограф 2-го поколения делает это сам).',
+        'Пересечение границы: отметить страну на первой подходящей остановке после границы — если тахограф не делает это автоматически.',
         'Работа вне машины (погрузка, мойка, ремонт) и время без карты вносятся вручную.',
         'Карту водителя нельзя передавать другим; поломку или потерю карты нужно сообщить и вести распечатки.',
       ] },
@@ -136,9 +135,8 @@ const RT = {
         '<b>Регулярний</b> — не менше <b>45 год</b>, <b>скорочений</b> — не менше <b>24 год</b>.',
         'Розпочати щотижневий відпочинок треба не пізніше ніж через <b>6 періодів по 24 год</b> (6 × 24) після закінчення попереднього.',
         'За будь-які 2 тижні поспіль: 2 регулярні відпочинки або 1 регулярний + 1 скорочений.',
-        'Скорочення компенсується одним блоком, приєднаним до іншого відпочинку не менше 9 год, до кінця <b>3-го тижня</b> після нього.',
+        'Компенсація скороченого щотижневого відпочинку — <b>не пізніше кінця 3-го тижня</b> після того тижня, у якому був скорочений відпочинок. Компенсується одним блоком, приєднаним до іншого відпочинку не менше 9 год.',
         'Міжнародні перевезення: можна 2 скорочені відпочинки поспіль поза країною бази, якщо за 4 тижні поспіль є щонайменше 4 щотижневі відпочинки, з них не менше 2 регулярних. Компенсація — перед наступним регулярним відпочинком.',
-        '<b>Регулярний щотижневий відпочинок (45 год і більше) у кабіні проводити не можна</b> — лише в житлі зі зручностями за рахунок роботодавця.',
         'Відпочинок, що припадає на 2 тижні, зараховується до одного з них.',
       ] },
       { h: 'Повернення додому', li: [
@@ -152,7 +150,7 @@ const RT = {
       ] },
       { h: 'Тахограф', li: [
         'Під час перевірки водій має показати записи за поточний день і попередні <b>56 днів</b>: картка водія, роздруківки, ручні записи.',
-        'Перетин кордону: позначити країну на першій зручній зупинці після кордону (смарт-тахограф 2-го покоління робить це сам).',
+        'Перетин кордону: позначити країну на першій зручній зупинці після кордону — якщо тахограф не робить це автоматично.',
         'Робота поза авто (завантаження, мийка, ремонт) і час без картки вносяться вручну.',
         'Картку водія не можна передавати іншим; про поломку чи втрату картки треба повідомити й вести роздруківки.',
       ] },
@@ -208,9 +206,8 @@ const RT = {
         '<b>Regularny</b> — min. <b>45 h</b>, <b>skrócony</b> — min. <b>24 h</b>.',
         'Odpoczynek tygodniowy trzeba rozpocząć najpóźniej po <b>6 okresach 24-godzinnych</b> (6 × 24) od końca poprzedniego.',
         'W dowolnych 2 kolejnych tygodniach: 2 regularne odpoczynki lub 1 regularny + 1 skrócony.',
-        'Skrócenie rekompensuje się w całości, dołączając do innego odpoczynku min. 9 h, do końca <b>3. tygodnia</b> po nim.',
+        'Rekompensata skróconego odpoczynku tygodniowego — <b>nie później niż do końca 3. tygodnia</b> po tygodniu, w którym był skrócony odpoczynek. Rekompensuje się w całości, dołączając do innego odpoczynku min. 9 h.',
         'Transport międzynarodowy: można odebrać 2 skrócone odpoczynki z rzędu poza krajem bazy, jeśli w 4 kolejnych tygodniach są min. 4 odpoczynki tygodniowe, w tym min. 2 regularne. Rekompensata — przed następnym regularnym odpoczynkiem.',
-        '<b>Regularnego odpoczynku tygodniowego (45 h i więcej) nie wolno spędzać w kabinie</b> — tylko w kwaterze z udogodnieniami na koszt pracodawcy.',
         'Odpoczynek przypadający na 2 tygodnie zalicza się do jednego z nich.',
       ] },
       { h: 'Powrót do domu', li: [
@@ -224,7 +221,7 @@ const RT = {
       ] },
       { h: 'Tachograf', li: [
         'Podczas kontroli kierowca musi okazać zapisy z bieżącego dnia i poprzednich <b>56 dni</b>: karta kierowcy, wydruki, wpisy ręczne.',
-        'Przekroczenie granicy: wpisać kraj na pierwszym odpowiednim postoju po granicy (inteligentny tachograf 2. generacji robi to sam).',
+        'Przekroczenie granicy: wpisać kraj na pierwszym odpowiednim postoju po granicy — jeśli tachograf nie robi tego automatycznie.',
         'Praca poza pojazdem (załadunek, mycie, naprawa) i czas bez karty wprowadza się ręcznie.',
         'Karty kierowcy nie wolno przekazywać innym; awarię lub utratę karty trzeba zgłosić i prowadzić wydruki.',
       ] },
@@ -280,9 +277,8 @@ const RT = {
         '<b>Regular</b> — at least <b>45 h</b>, <b>reduced</b> — at least <b>24 h</b>.',
         'A weekly rest must start no later than after <b>six 24-hour periods</b> (6 × 24) from the end of the previous one.',
         'In any 2 consecutive weeks: 2 regular rests, or 1 regular + 1 reduced.',
-        'The reduction is compensated in one block attached to another rest of at least 9 h, by the end of the <b>3rd week</b> after it.',
+        'Compensation for a reduced weekly rest — <b>no later than the end of the 3rd week</b> following the week of the reduced rest. It is taken in one block attached to another rest of at least 9 h.',
         'International transport: 2 consecutive reduced rests outside the base country are allowed if in any 4 consecutive weeks there are at least 4 weekly rests, at least 2 of them regular. Compensation comes before the next regular rest.',
-        '<b>A regular weekly rest (45 h or more) may not be taken in the cab</b> — only in suitable accommodation paid by the employer.',
         'A rest falling in 2 weeks counts towards one of them.',
       ] },
       { h: 'Return home', li: [
@@ -296,7 +292,7 @@ const RT = {
       ] },
       { h: 'Tachograph', li: [
         'At a roadside check the driver must show records for the current day and the previous <b>56 days</b>: driver card, printouts, manual entries.',
-        'Border crossing: enter the country at the first suitable stop after the border (a 2nd-generation smart tachograph does it automatically).',
+        'Border crossing: enter the country at the first suitable stop after the border — if the tachograph does not do it automatically.',
         'Work outside the vehicle (loading, washing, repairs) and time without the card are entered manually.',
         'Never lend your driver card; report a faulty or lost card and keep printouts.',
       ] },
