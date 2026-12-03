@@ -32,8 +32,8 @@ const C = { plate: 1, driver: 2, code: 3, active: 4, link: 5, status: 6, odo: 7,
 const LOG = 'Журнал';
 const LOG_HEAD = ['Дата и время', 'Событие', 'Одометр, км', 'Госномер', 'Водитель', 'Широта', 'Долгота',
                   'Точность GPS, м', 'Карта', 'Получено сервером', 'Код', 'ID', 'Дизель, л', 'AdBlue, л',
-                  'Населённый пункт', 'Фото'];
-const L = { ts: 1, type: 2, odo: 3, code: 11, id: 12, liters: 13, adblue: 14, place: 15, photos: 16 };
+                  'Населённый пункт', 'Фото', 'Нажато в приложении (время исправлено)'];
+const L = { ts: 1, type: 2, odo: 3, code: 11, id: 12, liters: 13, adblue: 14, place: 15, photos: 16, pressed: 17 };
 const PLACE_TYPES = { load: true, unload: true, fuel: true };    // для каких событий определять населённый пункт
 const PHOTO_TYPES = { fuel: true, unload: true, load: true };    // к каким событиям можно прикладывать фото (до 3)
 
@@ -125,6 +125,7 @@ function saveEvents_(car, events) {
       ev.type === 'fuel' && Number(ev.liters) > 0 ? Number(ev.liters) : '',
       ev.type === 'fuel' && Number(ev.adblue) > 0 ? Number(ev.adblue) : '',
       place, urls.join('\n'),
+      ev.pressed ? new Date(ev.pressed) : '',      // водитель указал время из тахографа — здесь реальное время нажатия
     ]);
   });
   if (rows.length) {
@@ -133,6 +134,7 @@ function saveEvents_(car, events) {
     sh.getRange(start, 1, rows.length, LOG_HEAD.length).setValues(rows);
     sh.getRange(start, 1, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm');
     sh.getRange(start, 10, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
+    sh.getRange(start, L.pressed, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm');
   }
   return { saved: saved, places: places, photos: photos };
 }
@@ -207,6 +209,7 @@ function history_(car, days) {
       id: String(r[L.id - 1]), type: byLabel[r[L.type - 1]], ts: t.toISOString(), odometer: Number(r[L.odo - 1]),
       liters: Number(r[L.liters - 1]) || 0, adblue: Number(r[L.adblue - 1]) || 0,
       place: String(r[L.place - 1] || ''), photoCount: r[L.photos - 1] ? String(r[L.photos - 1]).split('\n').length : 0,
+      pressed: r[L.pressed - 1] instanceof Date ? r[L.pressed - 1].toISOString() : undefined,
     });
   });
   return res;
