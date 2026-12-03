@@ -57,6 +57,7 @@ function doPost(e) {
     }
     if (req.action === 'events') {
       const r = saveEvents_(car, req.events || []);
+      try { carSheet_(car.plate); } catch (err) { /* лист машины — удобство, запись важнее */ }
       return out({ ok: true, saved: r.saved, places: r.places, photos: r.photos, photoErr: r.photoErr, state: state_(car) });
     }
     if (req.action === 'history') {
@@ -274,7 +275,53 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('🚚 Водители')
     .addItem('Подготовить таблицу', 'setupMenu')
     .addItem('Создать коды и ссылки', 'generateCodes')
+    .addItem('Листы «Журнал <номер>» для всех машин', 'carSheetsMenu')
     .addToUi();
+}
+
+/* ---------- отдельный лист на каждую машину ----------
+   «Журнал AA1234BB» — показывает только строки этой машины из общего «Журнала» (формула FILTER).
+   Данные хранятся в одном месте; лист машины обновляется сам и создаётся при первой записи машины. */
+const CAR_LOG_PREFIX = 'Журнал ';
+
+function carSheetName_(plate) {
+  return CAR_LOG_PREFIX + String(plate).replace(/[\[\]\*\?\/\\:']/g, '').trim();
+}
+
+function carSheet_(plate) {
+  if (!String(plate || '').trim()) return null;
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), name = carSheetName_(plate);
+  let sh = ss.getSheetByName(name);
+  if (sh) return sh;
+  sh = ss.insertSheet(name, ss.getSheets().length);
+  const w = LOG_HEAD.length, last = colLetter_(w);
+  sh.getRange(1, 1, 1, w).setValues([LOG_HEAD]).setFontWeight('bold').setBackground('#e8eef9');
+  sh.setFrozenRows(1);
+  const q = String(plate).replace(/"/g, '""');
+  sh.getRange(2, 1).setFormula(
+    '=IFERROR(FILTER(\'' + LOG + '\'!A2:' + last + ', \'' + LOG + '\'!D2:D="' + q + '"), "Записей пока нет")');
+  sh.getRange('A2:A').setNumberFormat('dd.MM.yyyy HH:mm');
+  sh.getRange(2, 10, sh.getMaxRows() - 1, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
+  sh.getRange(2, L.pressed, sh.getMaxRows() - 1, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+  return sh;
+}
+
+function colLetter_(n) {
+  let s = '';
+  for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s;
+  return s;
+}
+
+function carSheetsMenu() {
+  setup_();
+  const sh = sheet_(CARS), n = sh.getLastRow() - 1;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let made = 0;
+  if (n > 0) sh.getRange(2, C.plate, n, 1).getValues().forEach(r => {
+    const plate = String(r[0]).trim();
+    if (plate && !ss.getSheetByName(carSheetName_(plate))) { carSheet_(plate); made++; }
+  });
+  SpreadsheetApp.getUi().alert(made ? 'Создано листов: ' + made + '.' : 'Листы для всех машин уже есть.');
 }
 
 function setupMenu() { setup_(); SpreadsheetApp.getUi().alert('Готово: листы «Автомобили» и «Журнал» созданы.'); }
