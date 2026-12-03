@@ -414,19 +414,36 @@ function report_() {
   // итоги по выбранной машине и периоду
   sh.getRange('A2:H2').setValues([['Записей:', '', 'Пробег, км:', '', 'Дизель, л:', '', 'AdBlue, л:', '']]);
   sh.getRange('A2:H2').setFontWeight('bold');
-  sh.getRange('B2').setFormula('=IF(A5="Нет записей",0,COUNTA(A5:A))');
-  sh.getRange('D2').setFormula('=IFERROR(MAX(C5:C)-MIN(C5:C),0)');
-  sh.getRange('F2').setFormula('=SUM(M5:M)');
-  sh.getRange('H2').setFormula('=SUM(N5:N)');
+  // В таблицах с русской/польской/украинской локалью аргументы разделяются «;», а не «,».
+  // setFormula формулу не переводит, поэтому разделитель подбираем по самой таблице.
+  const sep = argSep_(sh);
+  const F = (a1, f) => sh.getRange(a1).setFormula(f.replace(/,/g, sep));
+  F('B2', '=IF(ISNUMBER(A5),COUNTA(A5:A),0)');
+  F('D2', '=IFERROR(MAX(C5:C)-MIN(C5:C),0)');
+  F('F2', '=SUM(M5:M)');
+  F('H2', '=SUM(N5:N)');
   sh.getRange(4, 1, 1, w).setValues([LOG_HEAD]).setFontWeight('bold').setBackground('#e8eef9');
   sh.setFrozenRows(4);
-  const cond = J + 'D2:D=$B$1, ' + J + 'A2:A>=IF($D$1="",0,$D$1), ' + J + 'A2:A<IF($F$1="",100000,$F$1+1)';
-  sh.getRange('A5').setFormula('=IFERROR(SORT(FILTER(' + J + 'A2:' + last + ', ' + cond + '), 1, TRUE), "Нет записей")');
+  const cond = J + 'D2:D=$B$1,' + J + 'A2:A>=IF($D$1="",0,$D$1),' + J + 'A2:A<IF($F$1="",100000,$F$1+1)';
+  F('A5', '=IFERROR(SORT(FILTER(' + J + 'A2:' + last + ',' + cond + '),1,TRUE),"Нет записей")');
   sh.getRange('A5:A').setNumberFormat('dd.MM.yyyy HH:mm');
   sh.getRange(5, 10, sh.getMaxRows() - 4, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
   sh.getRange(5, L.pressed, sh.getMaxRows() - 4, 1).setNumberFormat('dd.MM.yyyy HH:mm');
   if (sh.getMaxColumns() > w) sh.deleteColumns(w + 1, sh.getMaxColumns() - w);
   return sh;
+}
+
+// «,» или «;» — какой разделитель аргументов принимает эта таблица (зависит от её локали)
+function argSep_(sh) {
+  const cell = sh.getRange('A3');                  // строка 3 отчёта пустая
+  for (const sep of [',', ';']) {
+    cell.setFormula('=IF(1' + sep + '1' + sep + '0)');
+    SpreadsheetApp.flush();
+    const ok = cell.getDisplayValue() === '1';
+    cell.clearContent();
+    if (ok) return sep;
+  }
+  return ';';
 }
 
 function reportMenu() {
