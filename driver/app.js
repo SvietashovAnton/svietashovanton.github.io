@@ -5,7 +5,7 @@
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
 const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
-const APP_VERSION = '14 (03.12.2026)';
+const APP_VERSION = '15 (03.12.2026)';
 
 const TYPES = {
   start:  { color: 'var(--start)',  icon: 'i-start' },
@@ -30,9 +30,9 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 let toastT;
-function toast(msg, kind = '') {
+function toast(msg, kind = '', ms = 3200) {
   const t = $('toast'); t.textContent = msg; t.className = 'toast show ' + kind;
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200);
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 /* ---------- аккаунт автомобиля (localStorage) ---------- */
@@ -53,7 +53,13 @@ async function api(action, data = {}) {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // без CORS-preflight
       body,
     });
-    const j = await r.json();
+    const txt = await r.text();
+    let j;
+    try { j = JSON.parse(txt); } catch {
+      // Apps Script вернул не JSON: страницу ошибки скрипта или входа в Google — показываем её текст
+      const plain = txt.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ').trim();
+      throw new Error(`HTTP ${r.status}: ${plain.slice(0, 200) || 'empty response'}`);
+    }
     if (!j.ok) { const e = new Error(j.message || j.error || 'Server error'); e.code = j.error; throw e; }
     return j;
   } finally { clearTimeout(tm); }
@@ -410,6 +416,7 @@ $('evForm').addEventListener('submit', async ev => {
 
 /* ---------- отправка в таблицу ---------- */
 let syncing = null;
+let lastSyncErr = '';   // текст последней ошибки сервера — показываем по кнопке облака и в аккаунте
 function sync() {
   if (!account) return Promise.resolve(false);
   if (syncing) return syncing.then(() => sync()); // дождаться текущей отправки, затем дослать новое
@@ -439,12 +446,14 @@ function sync() {
         if (!saved.size) break;
       }
       await pruneSynced();
+      lastSyncErr = '';
       return pending().length === 0;
     } catch (e) {
       if (e.code === 'not_found' || e.code === 'disabled') {
         unbind(t('revoked'));
         return 'revoked';
       }
+      lastSyncErr = navigator.onLine ? String(e.message || e) : '';
       return false;
     } finally { syncing = null; render(); }
   })();
@@ -463,7 +472,7 @@ $('cloudBtn').addEventListener('click', async () => {
   toast(t('sendingAll'));
   const ok = await sync();
   if (ok === true) toast(t('sentN', { n }));
-  else if (ok !== 'revoked') toast(t(navigator.onLine ? 'serverDown' : 'noNet'), 'warn');
+  else if (ok !== 'revoked') toast(navigator.onLine && lastSyncErr ? t('serverErr', { m: lastSyncErr }) : t(navigator.onLine ? 'serverDown' : 'noNet'), 'warn', 9000);
 });
 window.addEventListener('online', () => sync());
 window.addEventListener('offline', render);
@@ -483,7 +492,7 @@ async function refresh() {
 /* ---------- аккаунт / экспорт ---------- */
 $('accBtn').addEventListener('click', () => {
   $('aPlate').textContent = account.plate || '—'; $('aDriver').textContent = account.driver || '—';
-  $('aCode').textContent = account.code; $('aVer').textContent = APP_VERSION; $('aPend').textContent = pending().length;
+  $('aCode').textContent = account.code; $('aVer').textContent = APP_VERSION; $('aPend').textContent = pending().length + (lastSyncErr ? ` — ${lastSyncErr}` : '');
   $('accDlg').showModal();
 });
 $('csvBtn').addEventListener('click', () => {
