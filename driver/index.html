@@ -169,14 +169,25 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
 .rsec[open] summary::after { transform: rotate(-90deg); }
 .rsec ul { margin: 0; padding: 0 14px 12px 32px; font-size: 14px; line-height: 1.5; }
 .rsec li { margin-bottom: 6px; } .rsec li b { color: #fff; }
-.rd { margin: 0 14px 12px; }
-.rd figcaption { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-.rbar { display: flex; gap: 2px; height: 30px; }
-.sg { flex: 1 1 0; min-width: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; }
+.rd { margin: 8px 0 12px -18px; padding: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.rd figcaption { font-size: 13px; color: var(--muted); margin-bottom: 6px; line-height: 1.35; }
+.rbar { display: grid; gap: 2px; grid-auto-rows: 30px; row-gap: 4px; }
+.rbar + .rbar, .rrow + .rrow { margin-top: 4px; }
+.rrow { display: flex; align-items: flex-start; gap: 6px; }
+.rrow > b { flex: none; width: 40px; height: 30px; display: flex; align-items: center; font-size: 12px; color: var(--muted); }
+.rrow .rbar { flex: 1; min-width: 0; }
+.sg { min-width: 0; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; grid-row: 1; }
 .sg.drive { background: #dc2626; } .sg.brk { background: #0ea5e9; } .sg.rest { background: #1d4ed8; }
-.sg.work { background: #b45309; }
+.sg.work { background: #b45309; } .sg.home { background: #16a34a; }
 .sg.ext { background: repeating-linear-gradient(45deg, #dc2626 0 6px, #7f1d1d 6px 12px); }
+.sg.gap { background: none; border: 1px dashed var(--line); }
+.sg.mark { background: #fff; border-radius: 2px; }
+.sg.icon { background: none; color: var(--muted); font-size: 16px; }
+.rleg i.sg { display: inline-block; }
+.rbr { position: relative; height: 22px; padding-top: 8px; text-align: center; font-size: 11px; line-height: 14px; color: var(--muted); white-space: nowrap; }
+.rbr i { position: absolute; left: 1px; right: 1px; top: 0; height: 6px; border: 1.5px solid var(--muted); border-top: 0; border-radius: 0 0 4px 4px; }
+.rbar { grid-auto-rows: 30px 22px 22px; }
 .rnote { font-size: 12px; color: var(--muted); margin: 14px 2px 0; }
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(160%);
   background: #f1f5f9; color: #0f172a; padding: 12px 18px; border-radius: 14px; font-weight: 600; transition: transform .25s;
