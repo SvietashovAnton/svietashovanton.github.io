@@ -153,6 +153,31 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   padding: 5px 9px; font: 600 13px var(--font); cursor: pointer; }
 .langs button.on { background: var(--load); border-color: var(--load); color: #fff; }
 .bind .langs { margin-bottom: 8px; }
+.rulesbtn { width: 100%; display: flex; align-items: center; gap: 10px; margin: -4px 0 14px; padding: 12px 14px;
+  border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: 600 15px var(--font); cursor: pointer; text-align: left; }
+.rulesbtn svg { width: 22px; height: 22px; color: var(--load); flex: none; }
+.rulesbtn span { flex: 1; } .rulesbtn b { color: var(--muted); font-size: 20px; }
+.rintro { color: var(--muted); font-size: 14px; margin: 0 0 10px; }
+.rintro b { color: var(--fg); }
+.rleg { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+.rleg span { display: inline-flex; align-items: center; gap: 6px; }
+.rleg i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
+.rsec { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; overflow: hidden; }
+.rsec summary { padding: 14px; font-weight: 700; font-size: 16px; cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 10px; }
+.rsec summary::-webkit-details-marker { display: none; }
+.rsec summary::after { content: '›'; color: var(--muted); transform: rotate(90deg); transition: transform .2s; }
+.rsec[open] summary::after { transform: rotate(-90deg); }
+.rsec ul { margin: 0; padding: 0 14px 12px 32px; font-size: 14px; line-height: 1.5; }
+.rsec li { margin-bottom: 6px; } .rsec li b { color: #fff; }
+.rd { margin: 0 14px 12px; }
+.rd figcaption { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.rbar { display: flex; gap: 2px; height: 30px; }
+.sg { flex: 1 1 0; min-width: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; }
+.sg.drive { background: #dc2626; } .sg.brk { background: #0ea5e9; } .sg.rest { background: #1d4ed8; }
+.sg.work { background: #b45309; }
+.sg.ext { background: repeating-linear-gradient(45deg, #dc2626 0 6px, #7f1d1d 6px 12px); }
+.rnote { font-size: 12px; color: var(--muted); margin: 14px 2px 0; }
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(160%);
   background: #f1f5f9; color: #0f172a; padding: 12px 18px; border-radius: 14px; font-weight: 600; transition: transform .25s;
   width: max-content; max-width: calc(100% - 32px); z-index: 10; text-align: center; }
@@ -170,6 +195,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
   <symbol id="i-cam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5.5A2.5 2.5 0 0 1 6.5 3H20v14H6.5A2.5 2.5 0 0 0 4 19.5 2.5 2.5 0 0 0 6.5 22H20v-5"/><path d="M8 7.5h8M8 11h5"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.34 9.5 4.75 4.75 0 0 0 6.75 19z"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
@@ -203,6 +229,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
     <div class="dot"></div>
     <div><div class="t" id="statusT"></div><div class="s" id="statusS">—</div></div>
   </div>
+  <button class="rulesbtn" id="rulesBtn" type="button"><svg><use href="#i-book"/></svg><span data-i18n="rules">Режим труда и отдыха</span><b>›</b></button>
 
   <div class="grid">
     <button class="act a-start" data-type="start"><svg><use href="#i-start"/></svg><span data-i18n="btnStart">Начать смену</span></button>
@@ -225,6 +252,15 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   <div class="tiles" id="stTiles"></div>
   <div class="stmsg" id="stMsg"></div>
   <div id="stList"></div>
+</div>
+
+<!-- Режим труда и отдыха -->
+<div class="wrap" id="rulesView" hidden>
+  <div class="topbar">
+    <button class="iconbtn" id="rulesBack" aria-label="Назад" data-i18n-aria="back"><svg><use href="#i-back"/></svg></button>
+    <h1 data-i18n="rules">Режим труда и отдыха</h1>
+  </div>
+  <div id="rulesBody"></div>
 </div>
 
 <!-- Запись события -->
@@ -277,6 +313,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
 <div class="toast" id="toast"></div>
 <script src="config.js"></script>
 <script src="i18n.js"></script>
+<script src="rules.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

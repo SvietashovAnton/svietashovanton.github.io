@@ -5,7 +5,7 @@
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
 const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
-const APP_VERSION = '8 (03.12.2026)';
+const APP_VERSION = '9 (03.12.2026)';
 
 const TYPES = {
   start:  { color: 'var(--start)',  icon: 'i-start' },
@@ -164,7 +164,8 @@ const photoN = e => e.photoCount || (e.photos ? e.photos.length : 0);
 
 function render() {
   const bound = !!account;
-  $('bindView').hidden = bound; $('mainView').hidden = !bound || statsOpen; $('statsView').hidden = !bound || !statsOpen;
+  $('bindView').hidden = bound; $('mainView').hidden = !bound || statsOpen || rulesOpen;
+  $('statsView').hidden = !bound || !statsOpen; $('rulesView').hidden = !bound || !rulesOpen;
   if (!bound) return;
 
   $('plate').textContent = account.plate || account.code;
@@ -455,7 +456,7 @@ document.querySelectorAll('.act').forEach(b => b.addEventListener('click', () =>
 /* ---------- статистика ----------
    История за 70 дней из таблицы + записи на телефоне (в т.ч. ещё не отправленные). */
 const HIST_KEY = 'ds-history';
-let statsOpen = false;
+let statsOpen = false, rulesOpen = false;
 function loadHistCache() {
   try { const h = JSON.parse(localStorage.getItem(HIST_KEY) || 'null'); return h && account && h.code === account.code ? h : null; }
   catch { return null; }
@@ -568,6 +569,10 @@ function closeStats() { statsOpen = false; $('statsView').hidden = true; render(
 $('statsBtn').addEventListener('click', openStats);
 $('statsBack').addEventListener('click', closeStats);
 
+/* ---------- режим труда и отдыха (rules.js) ---------- */
+$('rulesBtn').addEventListener('click', () => { rulesOpen = true; renderRules(); render(); window.scrollTo(0, 0); });
+$('rulesBack').addEventListener('click', () => { rulesOpen = false; render(); });
+
 /* ---------- язык ---------- */
 function setLang(l) {
   if (!I18N[l]) return;
@@ -579,7 +584,7 @@ function setLang(l) {
     $('evTitle').textContent = TYPES[curType].label;
     if (TYPES[curType].photos) { $('photoLbl').textContent = t('photosHint', { what: t(TYPES[curType].photos), n: MAX_PHOTOS }); renderThumbs(); }
   }
-  render(); if (statsOpen) renderStats();
+  render(); if (statsOpen) renderStats(); if (rulesOpen) renderRules();
 }
 document.addEventListener('click', ev => { const b = ev.target.closest('.langs button'); if (b) setLang(b.dataset.lang); });
 applyStaticI18n();
