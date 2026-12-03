@@ -5,7 +5,7 @@
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
 const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
-const APP_VERSION = '16 (03.12.2026)';
+const APP_VERSION = '17 (03.12.2026)';
 
 const TYPES = {
   start:  { color: 'var(--start)',  icon: 'i-start' },
@@ -349,16 +349,16 @@ const onPhotos = async ev => {
 };
 $('photoInput').addEventListener('change', onPhotos);
 $('photoCam').addEventListener('change', onPhotos);  // съёмка камерой прямо из приложения
-// уменьшаем до 1600 px по длинной стороне, JPEG ~0.7 → обычно 150–350 КБ
+// уменьшаем до 1280 px по длинной стороне, JPEG 0.65 → обычно 80–180 КБ (документы читаются, Диск заполняется вдвое медленнее)
 function compressPhoto(file) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.7));
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.65));
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
     img.src = url;
