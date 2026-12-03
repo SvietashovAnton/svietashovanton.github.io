@@ -21,13 +21,26 @@
  * в папку «Смена водителя — фото» / <госномер>; ссылки — в колонке «Фото» журнала.
  * НАСЕЛЁННЫЙ ПУНКТ для загрузки/разгрузки определяется по GPS геокодером Google.
  * После обновления скрипта Google попросит заново разрешить доступ (Диск, Карты) — это нормально.
+ *
+ * МНОГО МАШИН (50–100):
+ * - «🚚 Водители» → «Отчёт по машине» — один лист, госномер выбирается в B1.
+ * - «Включить автоархив» — 1-го числа записи старше KEEP_MONTHS месяцев уходят в таблицы
+ *   «Смена водителя — архив ГГГГ-ММ». Так основная таблица не упирается в лимит Google.
+ * - Состояние машин хранится в скрытой колонке «Служебное» листа «Автомобили». Если журнал
+ *   правили вручную, выполните «Пересчитать состояние машин».
  */
 
 const APP_URL = 'https://svietashovanton.github.io/driver/';
 
 const CARS = 'Автомобили';
-const CAR_HEAD = ['Госномер', 'Водитель', 'Код', 'Активен', 'Ссылка для установки', 'Статус', 'Одометр, км', 'Последняя запись'];
-const C = { plate: 1, driver: 2, code: 3, active: 4, link: 5, status: 6, odo: 7, last: 8 };
+const CAR_HEAD = ['Госномер', 'Водитель', 'Код', 'Активен', 'Ссылка для установки', 'Статус', 'Одометр, км', 'Последняя запись',
+                  'Служебное (не менять)'];
+const C = { plate: 1, driver: 2, code: 3, active: 4, link: 5, status: 6, odo: 7, last: 8, meta: 9 };
+// «Служебное»: состояние машины (последний одометр, начала/концы смен за 9 дней) — чтобы не читать весь журнал на каждый запрос
+const MARK_DAYS = 9;
+const REPORT = 'Отчёт по машине';
+const KEEP_MONTHS = 3;
+const DEDUP_ROWS = 10000;          // ≈ 2–3 недели записей при 100 машинах            // в основном журнале — текущий месяц и 3 предыдущих, остальное в архив
 
 const LOG = 'Журнал';
 const LOG_HEAD = ['Дата и время', 'Событие', 'Одометр, км', 'Госномер', 'Водитель', 'Широта', 'Долгота',
@@ -44,10 +57,9 @@ const LABELS = { start: 'Начало смены', end: 'Конец смены',
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, error: 'bad_request' }); }
-  const lock = LockService.getScriptLock();
-  lock.waitLock(25000);
+  // чтение (state, history) идёт без блокировки и параллельно; блокируется только запись событий
+  let lock = null;
   try {
-    setup_();
     const car = findCar_(req.code);
     if (!car) return out({ ok: false, error: 'not_found', message: 'Код не найден' });
     if (!car.active) return out({ ok: false, error: 'disabled', message: 'Автомобиль отключён' });
@@ -56,8 +68,10 @@ function doPost(e) {
       return out({ ok: true, plate: car.plate, driver: car.driver, state: state_(car) });
     }
     if (req.action === 'events') {
+      lock = LockService.getScriptLock();
+      lock.waitLock(28000);
+      setup_();
       const r = saveEvents_(car, req.events || []);
-      try { carSheet_(car.plate); } catch (err) { /* лист машины — удобство, запись важнее */ }
       return out({ ok: true, saved: r.saved, places: r.places, photos: r.photos, photoErr: r.photoErr, state: state_(car) });
     }
     if (req.action === 'history') {
@@ -67,7 +81,7 @@ function doPost(e) {
   } catch (err) {
     return out({ ok: false, error: 'server', message: String(err) });
   } finally {
-    lock.releaseLock();
+    if (lock) lock.releaseLock();
   }
 }
 
@@ -95,6 +109,7 @@ function findCar_(code) {
         row: i + 2, code: code,
         plate: String(vals[i][C.plate - 1]), driver: String(vals[i][C.driver - 1]),
         active: a === true || String(a).toLowerCase() === 'да',
+        meta: parseMeta_(vals[i][C.meta - 1]),
       };
     }
   }
@@ -103,9 +118,11 @@ function findCar_(code) {
 
 function saveEvents_(car, events) {
   const sh = sheet_(LOG);
-  const n = sh.getLastRow() - 1;
-  const ids = n > 0 ? sh.getRange(2, L.id, n, 1).getValues().map(r => r[0]) : [];
-  const have = new Map(ids.map((id, i) => [id, i + 2]));   // ID → номер строки
+  // повторы приходят только для свежих записей (телефон досылает очередь) — проверяем последние DEDUP_ROWS строк,
+  // чтобы запись не замедлялась с ростом журнала
+  const last = sh.getLastRow(), from = Math.max(2, last - DEDUP_ROWS + 1), n = last - from + 1;
+  const ids = n > 0 ? sh.getRange(from, L.id, n, 1).getValues().map(r => r[0]) : [];
+  const have = new Map(ids.map((id, i) => [id, i + from]));   // ID → номер строки
   const now = new Date();
   const saved = [], rows = [], places = {}, photos = {}, photoErr = {};
   // фото не должны мешать записи события: при ошибке Диска строка сохраняется, фото ждут на телефоне
@@ -153,6 +170,7 @@ function saveEvents_(car, events) {
     sh.getRange(start, 10, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
     sh.getRange(start, L.pressed, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm');
   }
+  if (rows.length) updateCarState_(car, rows);
   return { saved: saved, places: places, photos: photos, photoErr: photoErr };
 }
 
@@ -232,41 +250,101 @@ function history_(car, days) {
   return res;
 }
 
-/** Текущее состояние автомобиля: последний одометр и открытая смена. */
-function state_(car) {
-  const sh = sheet_(LOG);
-  const n = sh.getLastRow() - 1;
-  let lastOdo = null, shift, lastTs = null;
-  const marks = [], since = Date.now() - 9 * 24 * 3600e3;   // начала/концы смен за 9 дней — для подсчёта коротких пауз
-  if (n > 0) {
-    const v = sh.getRange(2, 1, n, L.code).getValues();
-    for (let i = n - 1; i >= 0; i--) {
-      if (String(v[i][L.code - 1]) !== car.code) continue;
-      const odo = Number(v[i][L.odo - 1]), type = v[i][L.type - 1];
-      if (lastOdo === null || odo > lastOdo) lastOdo = odo;
-      if (!lastTs) lastTs = v[i][L.ts - 1];
-      const t = new Date(v[i][L.ts - 1]);
-      if ((type === LABELS.start || type === LABELS.end) && t.getTime() >= since) marks.push({ type: type, ts: t.toISOString() });
-      if (shift === undefined) {
-        if (type === LABELS.end) shift = null;
-        else if (type === LABELS.start) shift = { ts: new Date(v[i][L.ts - 1]).toISOString(), odometer: odo };
-      }
-    }
-  }
-  shift = shift || null;
-  // сводка для диспетчера на листе «Автомобили»
-  const cs = sheet_(CARS);
-  cs.getRange(car.row, C.status, 1, 3).setValues([[
-    shift ? 'На смене с ' + Utilities.formatDate(new Date(shift.ts), Session.getScriptTimeZone(), 'dd.MM HH:mm') : 'Не на смене',
-    lastOdo === null ? '' : lastOdo, lastTs || '',
+/* ---------- состояние машины (хранится в «Автомобили» → «Служебное») ----------
+   meta = { lastOdo, lastTs, marks: [{ t: 's'|'e', ts, odo }] } — начала/концы смен за 9 дней + самая последняя отметка.
+   Обновляется при каждой записи; читать весь журнал нужно только один раз (если ячейка пустая). */
+function parseMeta_(v) {
+  if (!v) return null;
+  try { const m = JSON.parse(v); return m && Array.isArray(m.marks) ? m : null; } catch (err) { return null; }
+}
+
+function emptyMeta_() { return { lastOdo: null, lastTs: null, marks: [] }; }
+
+function addToMeta_(meta, type, ts, odo) {
+  const t = ts instanceof Date ? ts : new Date(ts);
+  if (isNaN(t)) return;
+  const iso = t.toISOString();
+  if (!isNaN(odo) && (meta.lastOdo === null || odo > meta.lastOdo)) meta.lastOdo = odo;
+  if (!meta.lastTs || iso > meta.lastTs) meta.lastTs = iso;
+  if (type === LABELS.start || type === LABELS.end) meta.marks.push({ t: type === LABELS.start ? 's' : 'e', ts: iso, odo: odo });
+}
+
+function pruneMeta_(meta) {
+  const since = new Date(Date.now() - MARK_DAYS * 24 * 3600e3).toISOString();
+  const seen = {};
+  const m = meta.marks.filter(x => { const k = x.t + x.ts; if (seen[k]) return false; seen[k] = 1; return true; })
+    .sort((a, b) => a.ts < b.ts ? -1 : 1);
+  const last = m[m.length - 1];
+  meta.marks = m.filter(x => x.ts >= since);
+  if (last && meta.marks.indexOf(last) < 0) meta.marks.unshift(last);   // открытая смена может быть старше 9 дней
+  return meta;
+}
+
+/** Состояние машины по всему журналу — только при пустой «Служебной» ячейке или из меню. */
+function rebuildMeta_(car) {
+  const meta = emptyMeta_(), sh = sheet_(LOG), n = sh.getLastRow() - 1;
+  if (n > 0) sh.getRange(2, 1, n, L.code).getValues().forEach(r => {
+    if (String(r[L.code - 1]) === car.code) addToMeta_(meta, r[L.type - 1], r[L.ts - 1], Number(r[L.odo - 1]));
+  });
+  return pruneMeta_(meta);
+}
+
+function writeCarState_(car, meta) {
+  const st = stateFromMeta_(car, meta);
+  sheet_(CARS).getRange(car.row, C.status, 1, 4).setValues([[
+    st.shift ? 'На смене с ' + Utilities.formatDate(new Date(st.shift.ts), Session.getScriptTimeZone(), 'dd.MM HH:mm') : 'Не на смене',
+    meta.lastOdo === null ? '' : meta.lastOdo, meta.lastTs ? new Date(meta.lastTs) : '', JSON.stringify(meta),
   ]]);
-  cs.getRange(car.row, C.last).setNumberFormat('dd.MM.yyyy HH:mm');
+  sheet_(CARS).getRange(car.row, C.last).setNumberFormat('dd.MM.yyyy HH:mm');
+  car.meta = meta;
+}
+
+/** Вызывается под блокировкой после добавления строк машины в журнал. */
+function updateCarState_(car, rows) {
+  let meta;
+  if (car.meta) {
+    meta = car.meta;
+    rows.forEach(r => addToMeta_(meta, r[L.type - 1], r[L.ts - 1], Number(r[L.odo - 1])));
+    pruneMeta_(meta);
+  } else meta = rebuildMeta_(car);        // первый раз: строки уже в журнале
+  writeCarState_(car, meta);
+}
+
+function stateFromMeta_(car, meta) {
+  const marks = meta.marks.slice().sort((a, b) => a.ts < b.ts ? -1 : 1);
+  const last = marks[marks.length - 1];
+  const shift = last && last.t === 's' ? { ts: last.ts, odometer: last.odo } : null;
+  const since = new Date(Date.now() - MARK_DAYS * 24 * 3600e3).toISOString();
   const shifts = []; let cur = null;
-  marks.sort((a, b) => a.ts < b.ts ? -1 : 1).forEach(m => {
-    if (m.type === LABELS.start) { cur = { start: m.ts, end: null }; shifts.push(cur); }
+  marks.forEach(m => {
+    if (m.t === 's') { cur = { start: m.ts, end: null }; if (m.ts >= since) shifts.push(cur); }
     else if (cur) { cur.end = m.ts; cur = null; }
   });
-  return { plate: car.plate, driver: car.driver, lastOdo: lastOdo, shift: shift, shifts: shifts };
+  return { plate: car.plate, driver: car.driver, lastOdo: meta.lastOdo, shift: shift, shifts: shifts };
+}
+
+/** Текущее состояние автомобиля: последний одометр, открытая смена, смены за 9 дней. Без чтения журнала. */
+function state_(car) {
+  if (!car.meta) {                        // один раз для машины: собрать из журнала и запомнить
+    const lock = LockService.getScriptLock();
+    if (lock.tryLock(20000)) {
+      try { const fresh = findCar_(car.code); if (fresh) car = fresh; if (!car.meta) writeCarState_(car, rebuildMeta_(car)); }
+      finally { lock.releaseLock(); }
+    } else return stateFromMeta_(car, rebuildMeta_(car));
+  }
+  return stateFromMeta_(car, car.meta);
+}
+
+function rebuildMenu() {
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  let n = 0;
+  try {
+    const sh = sheet_(CARS), rows = sh.getLastRow() - 1;
+    if (rows > 0) sh.getRange(2, C.code, rows, 1).getValues().forEach(r => {
+      const car = findCar_(r[0]); if (car) { writeCarState_(car, rebuildMeta_(car)); n++; }
+    });
+  } finally { lock.releaseLock(); }
+  SpreadsheetApp.getUi().alert('Пересчитано машин: ' + n + '.');
 }
 
 /* ===================== Таблица и меню ===================== */
@@ -275,53 +353,12 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('🚚 Водители')
     .addItem('Подготовить таблицу', 'setupMenu')
     .addItem('Создать коды и ссылки', 'generateCodes')
-    .addItem('Листы «Журнал <номер>» для всех машин', 'carSheetsMenu')
+    .addItem('Отчёт по машине', 'reportMenu')
+    .addSeparator()
+    .addItem('Архивировать старые записи сейчас', 'archiveMenu')
+    .addItem('Включить автоархив (1-го числа каждого месяца)', 'archiveTriggerMenu')
+    .addItem('Пересчитать состояние машин', 'rebuildMenu')
     .addToUi();
-}
-
-/* ---------- отдельный лист на каждую машину ----------
-   «Журнал AA1234BB» — показывает только строки этой машины из общего «Журнала» (формула FILTER).
-   Данные хранятся в одном месте; лист машины обновляется сам и создаётся при первой записи машины. */
-const CAR_LOG_PREFIX = 'Журнал ';
-
-function carSheetName_(plate) {
-  return CAR_LOG_PREFIX + String(plate).replace(/[\[\]\*\?\/\\:']/g, '').trim();
-}
-
-function carSheet_(plate) {
-  if (!String(plate || '').trim()) return null;
-  const ss = SpreadsheetApp.getActiveSpreadsheet(), name = carSheetName_(plate);
-  let sh = ss.getSheetByName(name);
-  if (sh) return sh;
-  sh = ss.insertSheet(name, ss.getSheets().length);
-  const w = LOG_HEAD.length, last = colLetter_(w);
-  sh.getRange(1, 1, 1, w).setValues([LOG_HEAD]).setFontWeight('bold').setBackground('#e8eef9');
-  sh.setFrozenRows(1);
-  const q = String(plate).replace(/"/g, '""');
-  sh.getRange(2, 1).setFormula(
-    '=IFERROR(FILTER(\'' + LOG + '\'!A2:' + last + ', \'' + LOG + '\'!D2:D="' + q + '"), "Записей пока нет")');
-  sh.getRange('A2:A').setNumberFormat('dd.MM.yyyy HH:mm');
-  sh.getRange(2, 10, sh.getMaxRows() - 1, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
-  sh.getRange(2, L.pressed, sh.getMaxRows() - 1, 1).setNumberFormat('dd.MM.yyyy HH:mm');
-  return sh;
-}
-
-function colLetter_(n) {
-  let s = '';
-  for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s;
-  return s;
-}
-
-function carSheetsMenu() {
-  setup_();
-  const sh = sheet_(CARS), n = sh.getLastRow() - 1;
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let made = 0;
-  if (n > 0) sh.getRange(2, C.plate, n, 1).getValues().forEach(r => {
-    const plate = String(r[0]).trim();
-    if (plate && !ss.getSheetByName(carSheetName_(plate))) { carSheet_(plate); made++; }
-  });
-  SpreadsheetApp.getUi().alert(made ? 'Создано листов: ' + made + '.' : 'Листы для всех машин уже есть.');
 }
 
 function setupMenu() { setup_(); SpreadsheetApp.getUi().alert('Готово: листы «Автомобили» и «Журнал» созданы.'); }
@@ -338,13 +375,155 @@ function setup_() {
     // таблица от прошлой версии: обновить заголовок (новые/переименованные колонки)
     if (sh && sh.getRange(1, 1, 1, head.length).getValues()[0].join('|') !== head.join('|')) {
       sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e8eef9');
+      if (name === CARS) sh.hideColumns(C.meta);
     }
     if (!sh) {
       sh = ss.insertSheet(name);
       sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e8eef9');
       sh.setFrozenRows(1);
+      if (name === CARS) sh.hideColumns(C.meta);
+    }
+    // лишние пустые колонки журнала занимают место в лимите 10 млн ячеек — убираем
+    if (name === LOG && sh.getMaxColumns() > head.length && sh.getLastColumn() <= head.length) {
+      sh.deleteColumns(head.length + 1, sh.getMaxColumns() - head.length);
     }
   });
+  if (!ss.getSheetByName(REPORT)) report_();
+}
+
+/* ===================== Отчёт по машине =====================
+   Один лист вместо листа на каждую машину: выбрать госномер (и период) — ниже строки этой машины
+   из «Журнала» (формула FILTER) и итоги. Ничего не копируется, обновляется само. */
+function report_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(REPORT);
+  if (!sh) sh = ss.insertSheet(REPORT, 2);
+  const w = LOG_HEAD.length, last = colLetter_(w), J = "'" + LOG + "'!";
+  sh.clear();
+  sh.getRange('A1:H1').setValues([['Госномер:', '', 'Период с:', '', 'по:', '', '', 'Оставьте даты пустыми — за всё время в журнале']]);
+  sh.getRange('A1:F1').setFontWeight('bold');
+  sh.getRange('B1').setBackground('#fff7d6').setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInRange(sheet_(CARS).getRange('A2:A'), true).setAllowInvalid(false).build());
+  sh.getRange('D1').setBackground('#fff7d6').setNumberFormat('dd.MM.yyyy')
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).build());
+  sh.getRange('F1').setBackground('#fff7d6').setNumberFormat('dd.MM.yyyy')
+    .setDataValidation(SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).build());
+  sh.getRange('H1').setFontColor('#888888');
+  const first = sheet_(CARS).getRange('A2').getValue();
+  if (first) sh.getRange('B1').setValue(first);
+  // итоги по выбранной машине и периоду
+  sh.getRange('A2:H2').setValues([['Записей:', '', 'Пробег, км:', '', 'Дизель, л:', '', 'AdBlue, л:', '']]);
+  sh.getRange('A2:H2').setFontWeight('bold');
+  sh.getRange('B2').setFormula('=IF(A5="Нет записей",0,COUNTA(A5:A))');
+  sh.getRange('D2').setFormula('=IFERROR(MAX(C5:C)-MIN(C5:C),0)');
+  sh.getRange('F2').setFormula('=SUM(M5:M)');
+  sh.getRange('H2').setFormula('=SUM(N5:N)');
+  sh.getRange(4, 1, 1, w).setValues([LOG_HEAD]).setFontWeight('bold').setBackground('#e8eef9');
+  sh.setFrozenRows(4);
+  const cond = J + 'D2:D=$B$1, ' + J + 'A2:A>=IF($D$1="",0,$D$1), ' + J + 'A2:A<IF($F$1="",100000,$F$1+1)';
+  sh.getRange('A5').setFormula('=IFERROR(SORT(FILTER(' + J + 'A2:' + last + ', ' + cond + '), 1, TRUE), "Нет записей")');
+  sh.getRange('A5:A').setNumberFormat('dd.MM.yyyy HH:mm');
+  sh.getRange(5, 10, sh.getMaxRows() - 4, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
+  sh.getRange(5, L.pressed, sh.getMaxRows() - 4, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+  if (sh.getMaxColumns() > w) sh.deleteColumns(w + 1, sh.getMaxColumns() - w);
+  return sh;
+}
+
+function reportMenu() {
+  setup_();
+  const sh = report_();
+  SpreadsheetApp.getActiveSpreadsheet().setActiveSheet(sh);
+  SpreadsheetApp.getUi().alert('Лист «' + REPORT + '»: выберите госномер в ячейке B1, при желании — период в D1 и F1.');
+}
+
+function colLetter_(n) {
+  let s = '';
+  for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s;
+  return s;
+}
+
+/* ===================== Архив =====================
+   Записи старше KEEP_MONTHS полных месяцев переносятся в отдельные таблицы «Смена водителя — архив ГГГГ-ММ»
+   (папка «Смена водителя — архив» на Диске). Основной журнал остаётся небольшим и быстрым.
+   Ссылки на фото в архиве продолжают работать. */
+function archiveOld() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(120000);
+  try {
+    const tz = Session.getScriptTimeZone(), now = new Date();
+    const cutoff = new Date(now.getFullYear(), now.getMonth() - KEEP_MONTHS, 1);
+    const sh = sheet_(LOG), n = sh.getLastRow() - 1, w = LOG_HEAD.length;
+    if (n < 1) return { moved: 0, files: [] };
+    const all = sh.getRange(2, 1, n, w).getValues();
+    const keep = [], byMonth = {};
+    all.forEach(r => {
+      const t = r[L.ts - 1] instanceof Date ? r[L.ts - 1] : new Date(r[L.ts - 1]);
+      if (isNaN(t) || t >= cutoff) { keep.push(r); return; }
+      const m = Utilities.formatDate(t, tz, 'yyyy-MM');
+      (byMonth[m] = byMonth[m] || []).push(r);
+    });
+    const months = Object.keys(byMonth).sort();
+    if (!months.length) return { moved: 0, files: [] };
+    const files = months.map(m => {
+      const arch = archiveSheet_(m), rows = byMonth[m];
+      const start = arch.getLastRow() + 1;
+      arch.getRange(start, 1, rows.length, w).setValues(rows);
+      arch.getRange(start, 1, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+      arch.getRange(start, 10, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
+      arch.getRange(start, L.pressed, rows.length, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+      return m + ' (' + rows.length + ')';
+    });
+    // переписать основной журнал только оставшимися строками и убрать лишние пустые строки
+    sh.getRange(2, 1, n, w).clearContent();
+    if (keep.length) {
+      sh.getRange(2, 1, keep.length, w).setValues(keep);
+      sh.getRange(2, 1, keep.length, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+      sh.getRange(2, 10, keep.length, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
+      sh.getRange(2, L.pressed, keep.length, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+    }
+    const extra = sh.getMaxRows() - (keep.length + 1) - 100;   // оставить 100 пустых строк про запас
+    if (extra > 0) sh.deleteRows(keep.length + 102, extra);
+    return { moved: n - keep.length, files: files };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function archiveSheet_(month) {
+  const props = PropertiesService.getScriptProperties(), key = 'ARCH_' + month;
+  let ss = null;
+  try { const id = props.getProperty(key); if (id) ss = SpreadsheetApp.openById(id); } catch (err) { ss = null; }
+  if (!ss) {
+    ss = SpreadsheetApp.create('Смена водителя — архив ' + month);
+    props.setProperty(key, ss.getId());
+    const sh = ss.getSheets()[0].setName(LOG);
+    sh.getRange(1, 1, 1, LOG_HEAD.length).setValues([LOG_HEAD]).setFontWeight('bold').setBackground('#e8eef9');
+    sh.setFrozenRows(1);
+    try { DriveApp.getFileById(ss.getId()).moveTo(archiveFolder_()); } catch (err) { /* останется в корне Диска */ }
+  }
+  return ss.getSheetByName(LOG) || ss.getSheets()[0];
+}
+
+function archiveFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  try { const id = props.getProperty('ARCH_ROOT'); if (id) { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } } catch (err) { /* создадим */ }
+  const f = DriveApp.createFolder('Смена водителя — архив');
+  props.setProperty('ARCH_ROOT', f.getId());
+  return f;
+}
+
+function archiveMenu() {
+  const r = archiveOld();
+  SpreadsheetApp.getUi().alert(r.moved
+    ? 'Перенесено в архив записей: ' + r.moved + '\n' + r.files.join(', ') + '\nПапка на Диске: «Смена водителя — архив».'
+    : 'Записей старше ' + KEEP_MONTHS + ' месяцев нет — архивировать нечего.');
+}
+
+function archiveTriggerMenu() {
+  const has = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'archiveOld');
+  if (!has) ScriptApp.newTrigger('archiveOld').timeBased().onMonthDay(1).atHour(3).create();
+  SpreadsheetApp.getUi().alert(has ? 'Автоархив уже включён.' :
+    'Автоархив включён: 1-го числа каждого месяца ночью записи старше ' + KEEP_MONTHS + ' месяцев переносятся в архив.');
 }
 
 /** Для строк «Автомобили», где указан госномер, но нет кода: создаёт код, галочку «Активен» и ссылку. */
@@ -382,5 +561,7 @@ function randomCode_() {
 function authorize() {
   const root = DriveApp.getRootFolder().getName();
   const city = Maps.newGeocoder().setLanguage('ru').reverseGeocode(52.2297, 21.0122).status;
-  Logger.log('Google Диск: доступ есть (' + root + '). Геокодер: ' + city + '. Теперь: Развернуть → Управление развертываниями → ✏️ → Новая версия.');
+  const triggers = ScriptApp.getProjectTriggers().length;   // доступ к расписанию (автоархив)
+  Logger.log('Google Диск: доступ есть (' + root + '). Геокодер: ' + city + '. Расписаний: ' + triggers +
+    '. Теперь: Развернуть → Управление развертываниями → ✏️ → Новая версия.');
 }
