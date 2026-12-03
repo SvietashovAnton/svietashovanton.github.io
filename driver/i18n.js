@@ -52,7 +52,7 @@ const I18N = {
     thisWeek: 'Эта неделя', dieselMonth: 'Дизель за месяц', adblueMonth: 'AdBlue за месяц',
     week: 'Неделя {a} – {b}', shiftDur: 'смена {d}, {k}', dur: '{h} ч {m} мин',
     updating: 'Обновляем из таблицы…', offline: 'Нет связи — показаны сохранённые данные', offlineFrom: ' от {d}',
-    km: 'км', l: 'л',
+    km: 'км', l: 'л', rules: 'Режим труда и отдыха',
   },
   uk: {
     appTitle: 'Зміна водія', appShort: 'Зміна',
@@ -101,7 +101,7 @@ const I18N = {
     thisWeek: 'Цей тиждень', dieselMonth: 'Дизель за місяць', adblueMonth: 'AdBlue за місяць',
     week: 'Тиждень {a} – {b}', shiftDur: 'зміна {d}, {k}', dur: '{h} год {m} хв',
     updating: 'Оновлюємо з таблиці…', offline: 'Немає зв’язку — показано збережені дані', offlineFrom: ' від {d}',
-    km: 'км', l: 'л',
+    km: 'км', l: 'л', rules: 'Режим праці та відпочинку',
   },
   pl: {
     appTitle: 'Zmiana kierowcy', appShort: 'Zmiana',
@@ -150,7 +150,7 @@ const I18N = {
     thisWeek: 'Ten tydzień', dieselMonth: 'Diesel w miesiącu', adblueMonth: 'AdBlue w miesiącu',
     week: 'Tydzień {a} – {b}', shiftDur: 'zmiana {d}, {k}', dur: '{h} h {m} min',
     updating: 'Aktualizacja z arkusza…', offline: 'Brak połączenia — pokazano zapisane dane', offlineFrom: ' z {d}',
-    km: 'km', l: 'l',
+    km: 'km', l: 'l', rules: 'Czas jazdy i odpoczynku',
   },
   en: {
     appTitle: 'Driver shift', appShort: 'Shift',
@@ -199,7 +199,7 @@ const I18N = {
     thisWeek: 'This week', dieselMonth: 'Diesel this month', adblueMonth: 'AdBlue this month',
     week: 'Week {a} – {b}', shiftDur: 'shift {d}, {k}', dur: '{h} h {m} min',
     updating: 'Updating from the sheet…', offline: 'No connection — showing saved data', offlineFrom: ' from {d}',
-    km: 'km', l: 'l',
+    km: 'km', l: 'l', rules: 'Driving and rest times',
   },
 };
 

@@ -1,5 +1,5 @@
-const CACHE = 'driver-shift-v8';
-const FILES = ['./', './index.html', './app.js', './i18n.js', './config.js', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'driver-shift-v11';
+const FILES = ['./', './index.html', './app.js', './i18n.js', './rules.js', './config.js', './manifest.webmanifest', './icon.svg'];
 self.addEventListener('install', e => {
   // cache: 'reload' — мимо HTTP-кэша браузера, чтобы не закэшировать старые файлы
   e.waitUntil(caches.open(CACHE)
