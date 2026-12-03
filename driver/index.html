@@ -95,6 +95,11 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
 .sheet h3 .ic { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; }
 .sheet h3 .ic svg { width: 22px; height: 22px; }
 .when { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tfix { margin: 6px 0 4px; }
+.tfixbtn { background: none; border: 1px solid var(--line); color: var(--fg); border-radius: 10px; padding: 8px 12px; font: 500 14px var(--font); cursor: pointer; }
+#evTime { width: 100%; font-size: 18px; }
+.when.edited { color: #f59e0b; }
+.fixed { color: #f59e0b; }
 label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
 input { width: 100%; font: 500 20px var(--font); color: var(--fg); background: var(--surface-2);
   border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
@@ -284,6 +289,14 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   <form class="sheet" method="dialog" id="evForm">
     <h3><span class="ic" id="evIc"></span><span id="evTitle"></span></h3>
     <div class="when" id="evWhen"></div>
+    <div class="tfix" id="tfixBox" hidden>
+      <button type="button" class="tfixbtn" id="tfixBtn"><span data-i18n="editTime">✎ Изменить время</span></button>
+      <div id="tfixEdit" hidden>
+        <label for="evTime" data-i18n="editTimeLbl">Время по тахографу</label>
+        <input type="datetime-local" id="evTime">
+        <div class="hint" id="tfixHint" data-i18n="editTimeHint">Если смену открыли или закрыли в тахографе раньше — укажите время из тахографа</div>
+      </div>
+    </div>
     <label for="evOdo" data-i18n="odoLabel">Показания одометра, км</label>
     <input class="big" type="number" inputmode="numeric" id="evOdo" min="0" step="1" placeholder="000000" required>
     <div class="hint" id="odoHint"></div>

@@ -5,7 +5,7 @@
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
 const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
-const APP_VERSION = '13 (03.12.2026)';
+const APP_VERSION = '14 (03.12.2026)';
 
 const TYPES = {
   start:  { color: 'var(--start)',  icon: 'i-start' },
@@ -221,7 +221,7 @@ function render() {
     const st = e.synced ? `<i class="ok" title="${t('inSheet')}">✓</i>` : `<i class="wait" title="${t('waitNet')}">⏳</i>`;
     return `<li><span class="ic" style="background:${ty.color}"><svg><use href="#${ty.icon}"/></svg></span>
       <div class="m"><b>${ty.label}${e.type === 'fuel' ? fuelText(e) : ''} ${st}</b><span>${geo}${ph}</span></div>
-      <div class="r">${kmU(e.odometer)}<small>${fmtDate(d)} ${fmtTime(d)}</small></div></li>`;
+      <div class="r">${kmU(e.odometer)}<small${e.pressed ? ` class="fixed" title="${t('timeFixed')}"` : ''}>${e.pressed ? '✎ ' : ''}${fmtDate(d)} ${fmtTime(d)}</small></div></li>`;
   }).join('') : `<li class="empty">${t('noRecords')}</li>`;
 }
 
@@ -274,12 +274,35 @@ function stopGPS() { if (geoWatch != null) navigator.geolocation.clearWatch(geoW
 function setGps(cls, text) { geoState = cls; $('gps').className = 'gps ' + cls; $('gpsText').textContent = text; }
 
 /* ---------- запись события ---------- */
-let curType = null, clock = null;
+let curType = null, clock = null, timeEdited = false;
+const toLocalInput = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// самое раннее допустимое время: не раньше предыдущей записи; начало смены — не раньше чем 24 ч назад
+function minTime(type) {
+  const last = events.length ? new Date(events[events.length - 1].ts) : null;
+  const floor = type === 'start' ? new Date(Date.now() - 24 * H) : null;
+  return [last, floor].filter(Boolean).reduce((a, b) => (a > b ? a : b), new Date(0));
+}
+$('tfixBtn').addEventListener('click', () => {
+  const now = new Date();
+  $('evTime').max = toLocalInput(now); $('evTime').min = toLocalInput(minTime(curType)); $('evTime').value = toLocalInput(now);
+  $('tfixBtn').hidden = true; $('tfixEdit').hidden = false; $('evTime').focus();
+});
+$('evTime').addEventListener('input', () => {
+  const v = $('evTime').value; if (!v) return;
+  const d = new Date(v); timeEdited = true;
+  $('evWhen').textContent = `${fmtDate(d)}  ${fmtTime(d)}`; $('evWhen').classList.add('edited');
+  $('tfixHint').className = 'hint'; $('tfixHint').textContent = t('editTimeHint');
+});
 function openEvent(type) {
   curType = type; const ty = TYPES[type];
   $('evIc').style.background = ty.color; $('evIc').innerHTML = `<svg><use href="#${ty.icon}"/></svg>`;
   $('evTitle').textContent = ty.label;
-  const tick = () => { const d = new Date(); $('evWhen').textContent = `${fmtDate(d)}  ${fmtTime(d)}`; };
+  const tick = () => { if (timeEdited) return; const d = new Date(); $('evWhen').textContent = `${fmtDate(d)}  ${fmtTime(d)}`; };
+  timeEdited = false; $('evWhen').classList.remove('edited');
+  // начало/конец смены: водитель мог нажать в тахографе раньше и забыть про приложение
+  const canFix = type === 'start' || type === 'end';
+  $('tfixBox').hidden = !canFix; $('tfixBtn').hidden = false; $('tfixEdit').hidden = true;
+  $('tfixHint').className = 'hint'; $('tfixHint').textContent = t('editTimeHint');
   tick(); clock = setInterval(tick, 5000);
   $('evOdo').value = ''; $('evLiters').value = ''; $('evAdblue').value = ''; $('fuelHint').hidden = true;
   $('fuelBox').hidden = type !== 'fuel';
@@ -351,7 +374,15 @@ $('evForm').addEventListener('submit', async ev => {
   if (curType === 'fuel' && !(liters > 0 || adblue > 0)) {   // нужно хотя бы одно: дизель или AdBlue
     $('fuelHint').hidden = false; $('fuelHint').className = 'hint err'; $('evLiters').focus(); return;
   }
-  const when = new Date(); // время фиксируется в момент нажатия, водитель его не меняет
+  const pressed = new Date();
+  let when = pressed;                        // время нажатия; для начала/конца смены можно указать время из тахографа
+  if (timeEdited && $('evTime').value) {
+    const d = new Date($('evTime').value), min = minTime(curType);
+    if (d < new Date(+min - 59e3)) {
+      $('tfixHint').className = 'hint err'; $('tfixHint').textContent = t('timeTooEarly', { t: `${fmtDate(min)} ${fmtTime(min)}` }); return;
+    }
+    if (d < pressed - 60e3) when = d < min ? min : d;   // сдвиг меньше минуты не считаем исправлением
+  }
   $('evSave').disabled = true;
   if (!geo && geoState === 'wait') {          // даём GPS до 10 с поймать спутники
     $('evSave').textContent = t('gpsWaitBtn');
@@ -363,6 +394,7 @@ $('evForm').addEventListener('submit', async ev => {
     ...(curType === 'fuel' ? { liters, adblue } : {}),
     ...(photos.length ? { photos: photos.slice(), photoCount: photos.length } : {}),
     lat: geo ? geo.lat : null, lon: geo ? geo.lon : null, accuracy: geo ? geo.acc : null,
+    ...(when !== pressed ? { pressed: pressed.toISOString() } : {}),
     synced: false,
   };
   await putEvent(rec); events.push(rec);
@@ -537,7 +569,7 @@ function eventLine(e, st) {
     if (e.adblue) parts.push(`AdBlue ${lU(e.adblue)}`);
   }
   if (photoN(e)) parts.push(`<span class="nw">📷${photoN(e)}</span>`);
-  return `<div class="ev">${icon(ty.icon, ty.color)}<time>${fmtTime(d)}</time><div>${ty.label}${parts.length ? ' <span class="x">· ' + parts.join(' · ') + '</span>' : ''}</div></div>`;
+  return `<div class="ev">${icon(ty.icon, ty.color)}<time${e.pressed ? ` class="fixed" title="${t('timeFixed')}"` : ''}>${e.pressed ? '✎' : ''}${fmtTime(d)}</time><div>${ty.label}${parts.length ? ' <span class="x">· ' + parts.join(' · ') + '</span>' : ''}</div></div>`;
 }
 
 function renderStats() {
