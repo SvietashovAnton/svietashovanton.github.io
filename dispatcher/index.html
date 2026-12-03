@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="robots" content="noindex">
+<title>Диспетчер — автопарк</title>
+<link rel="icon" href="../driver/icon.svg" type="image/svg+xml">
+<style>
+:root {
+  --bg: #0f172a; --surface: #1e293b; --surface-2: #273449; --line: #334155;
+  --fg: #f1f5f9; --muted: #94a3b8;
+  --start: #16a34a; --end: #dc2626; --load: #2563eb; --unload: #d97706; --fuel: #7c3aed;
+  --ok: #22c55e; --warn: #f59e0b; --bad: #f87171;
+  --s-loaded: #338ced; --s-empty: #e76624; --s-other: #64748b;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.4 var(--font); }
+[hidden] { display: none !important; }
+a { color: #93c5fd; text-decoration: none; } a:hover { text-decoration: underline; }
+button, input, select { font: inherit; color: inherit; }
+.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.muted { color: var(--muted); }
+
+/* ---------- шапка ---------- */
+.top { position: sticky; top: 0; z-index: 20; background: rgb(15 23 42 / .96); backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; margin-right: auto; }
+.brand img { width: 28px; height: 28px; }
+.brand small { font-weight: 400; color: var(--muted); font-size: 12px; display: block; }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: none; padding: 5px 10px; border-radius: 7px; cursor: pointer; color: var(--muted); white-space: nowrap; }
+.seg button:hover { color: var(--fg); }
+.seg button.on { background: var(--surface-2); color: var(--fg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+.range { display: inline-flex; align-items: center; gap: 6px; }
+.range input { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; color-scheme: dark; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--surface-2); }
+.btn.pri { background: var(--load); border-color: var(--load); color: #fff; }
+.upd { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.spin { display: inline-block; animation: sp 1s linear infinite; } @keyframes sp { to { transform: rotate(360deg); } }
+.demo-bar { background: #422006; color: #fde68a; padding: 6px 16px; font-size: 13px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.demo-bar button { background: none; border: 1px solid #a16207; color: #fde68a; border-radius: 7px; padding: 2px 10px; cursor: pointer; }
+
+/* ---------- раскладка ---------- */
+.layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 58px); }
+aside { border-right: 1px solid var(--line); padding: 12px; position: sticky; top: 58px; height: calc(100vh - 58px); overflow: auto; }
+main { padding: 16px 20px 40px; min-width: 0; }
+.search { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; margin-bottom: 10px; }
+.cars { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cars li { border-radius: 10px; padding: 8px 10px; cursor: pointer; display: grid; grid-template-columns: 10px 1fr auto; gap: 4px 10px; align-items: center; border: 1px solid transparent; }
+.cars li:hover { background: var(--surface); }
+.cars li.on { background: var(--surface-2); border-color: var(--line); }
+.cars li.off { opacity: .5; }
+.cars .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.cars .dot.on { background: var(--ok); box-shadow: 0 0 0 3px rgb(34 197 94 / .25); }
+.cars .dot.all { background: none; border: 2px solid var(--muted); }
+.cars b { font-size: 14px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cars .km { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cars .sub { grid-column: 2 / 4; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.head h1 { font-size: 22px; margin: 0; letter-spacing: .02em; }
+.head .who { color: var(--muted); }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); }
+.pill.on { color: #bbf7d0; border-color: #166534; background: #052e16; }
+
+/* ---------- плитки ---------- */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.tile span { display: block; color: var(--muted); font-size: 12px; }
+.tile b { display: block; font-size: 21px; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; }
+.tile small { color: var(--muted); font-size: 12px; }
+.tile i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+
+/* ---------- вкладки ---------- */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; }
+.tabs button { border: 0; background: none; padding: 9px 14px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+.tabs button.on { color: var(--fg); border-bottom-color: var(--s-loaded); font-weight: 600; }
+.tabs button span { font-size: 11px; color: var(--muted); margin-left: 4px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+.bar h2 { font-size: 15px; margin: 0 auto 0 0; }
+.chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.chips label { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 99px; border: 1px solid var(--line); cursor: pointer; font-size: 12px; user-select: none; }
+.chips input { display: none; }
+.chips label:has(input:checked) { background: var(--surface-2); color: var(--fg); }
+.chips label:not(:has(input:checked)) { color: var(--muted); opacity: .6; }
+.chips i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+/* ---------- таблицы ---------- */
+.tw { overflow: auto; border: 1px solid var(--line); border-radius: 12px; max-height: 70vh; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { position: sticky; top: 0; background: var(--surface); font-weight: 600; font-size: 12px; color: var(--muted); white-space: nowrap; cursor: pointer; user-select: none; z-index: 1; }
+th:hover { color: var(--fg); }
+th.sorted::after { content: ' ↓'; } th.sorted.asc::after { content: ' ↑'; }
+tbody tr:hover td { background: rgb(39 52 73 / .55); }
+tbody tr.click { cursor: pointer; }
+tfoot td { position: sticky; bottom: 0; background: var(--surface); font-weight: 600; border-top: 1px solid var(--line); border-bottom: 0; }
+td.nw, .nw { white-space: nowrap; }
+td small { color: var(--muted); display: block; font-size: 11px; }
+.tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tag.loaded { background: rgb(51 140 237 / .18); color: #93c5fd; }
+.tag.empty { background: rgb(231 102 36 / .18); color: #fdba74; }
+.tag i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.ev { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ev i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.warn { color: var(--warn); } .bad { color: var(--bad); }
+.fixed { color: var(--warn); cursor: help; }
+.none { color: var(--muted); text-align: center; padding: 26px; }
+.pct { display: inline-block; width: 48px; height: 6px; border-radius: 3px; background: var(--s-empty); overflow: hidden; vertical-align: middle; margin-left: 6px; }
+.pct > span { display: block; height: 100%; background: var(--s-loaded); border-right: 2px solid var(--surface); }
+
+/* ---------- график ---------- */
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 6px; margin-bottom: 14px; position: relative; }
+.chart .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: 0 0 6px 4px; flex-wrap: wrap; }
+.chart .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.chart svg { display: block; width: 100%; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: var(--font); }
+.tip { position: absolute; pointer-events: none; background: #0b1220; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; min-width: 170px; box-shadow: 0 6px 20px rgb(0 0 0 / .4); z-index: 5; }
+.tip b { display: block; margin-bottom: 4px; }
+.tip div { display: flex; justify-content: space-between; gap: 14px; }
+.tip i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+.note { color: var(--muted); font-size: 12px; margin: 8px 2px 0; }
+
+/* ---------- вход ---------- */
+.login { max-width: 460px; margin: 12vh auto; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.login h1 { margin: 0 0 6px; font-size: 22px; }
+.login p { color: var(--muted); }
+.login input { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; margin: 6px 0 12px; }
+.login .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.err { color: var(--bad); margin-top: 10px; }
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+  aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; }
+  .search { display: none; }
+  .cars { grid-auto-flow: column; grid-auto-columns: minmax(210px, max-content); overflow-x: auto; padding-bottom: 4px; }
+  main { padding: 12px; }
+  .top { position: static; }
+}
+</style>
+</head>
+<body>
+
+<div id="login" class="login" hidden>
+  <h1>🚚 Диспетчер</h1>
+  <p>Откройте ссылку из Google Таблицы: меню «🚚 Водители» → «Ссылка для диспетчера». Или вставьте ключ из этой ссылки:</p>
+  <input id="keyInput" placeholder="Ключ диспетчера" autocomplete="off">
+  <div class="row"><button class="btn pri" id="keyBtn">Войти</button><button class="btn" id="demoBtn">Посмотреть на демо-данных</button></div>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<div id="app" hidden>
+  <div class="demo-bar" id="demoBar" hidden>Демо-режим: показаны вымышленные машины и рейсы. <button id="demoExit">Войти с ключом</button></div>
+  <div class="top">
+    <div class="brand"><img src="../driver/icon.svg" alt=""><div>Диспетчер<small>сводка по приложениям водителей</small></div></div>
+    <div class="seg" id="presets">
+      <button data-p="today">Сегодня</button><button data-p="yesterday">Вчера</button><button data-p="week">Неделя</button>
+      <button data-p="month">Месяц</button><button data-p="prevmonth">Прошлый месяц</button><button data-p="30">30 дней</button>
+    </div>
+    <div class="range"><input type="date" id="dFrom"> – <input type="date" id="dTo"></div>
+    <button class="btn" id="refresh" title="Обновить данные">⟳ Обновить</button>
+    <span class="upd" id="upd"></span>
+  </div>
+  <div class="layout">
+    <aside>
+      <input class="search" id="carSearch" placeholder="Поиск: госномер или водитель">
+      <ul class="cars" id="cars"></ul>
+    </aside>
+    <main>
+      <div class="head"><h1 id="title"></h1><span class="who" id="who"></span><span id="status"></span></div>
+      <div class="tiles" id="tiles"></div>
+      <div class="tabs" id="tabs">
+        <button data-t="summary">Сводка</button>
+        <button data-t="shifts">Смены</button>
+        <button data-t="legs">Гружёный / пустой пробег</button>
+        <button data-t="fuel">Заправки</button>
+        <button data-t="log">Журнал</button>
+      </div>
+      <section id="view"></section>
+    </main>
+  </div>
+</div>
+
+<script src="../driver/config.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

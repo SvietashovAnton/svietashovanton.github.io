@@ -28,9 +28,16 @@
  *   «Смена водителя — архив ГГГГ-ММ». Так основная таблица не упирается в лимит Google.
  * - Состояние машин хранится в скрытой колонке «Служебное» листа «Автомобили». Если журнал
  *   правили вручную, выполните «Пересчитать состояние машин».
+ *
+ * ПРИЛОЖЕНИЕ ДИСПЕТЧЕРА (владелец, диспетчер, экспедитор):
+ * - Меню «🚚 Водители» → «Ссылка для диспетчера» — создаётся ключ доступа и ссылка вида
+ *   https://svietashovanton.github.io/dispatcher/?key=… (все машины, только чтение).
+ * - «Сменить ключ диспетчера» — старые ссылки перестают работать.
+ * - После обновления этого файла: Развернуть → Управление развертываниями → ✏️ → Новая версия.
  */
 
 const APP_URL = 'https://svietashovanton.github.io/driver/';
+const ADMIN_URL = 'https://svietashovanton.github.io/dispatcher/';
 
 const CARS = 'Автомобили';
 const CAR_HEAD = ['Госномер', 'Водитель', 'Код', 'Активен', 'Ссылка для установки', 'Статус', 'Одометр, км', 'Последняя запись',
@@ -60,6 +67,7 @@ function doPost(e) {
   // чтение (state, history) идёт без блокировки и параллельно; блокируется только запись событий
   let lock = null;
   try {
+    if (req.key !== undefined) return out(admin_(req));    // приложение диспетчера
     const car = findCar_(req.code);
     if (!car) return out({ ok: false, error: 'not_found', message: 'Код не найден' });
     if (!car.active) return out({ ok: false, error: 'disabled', message: 'Автомобиль отключён' });
@@ -347,6 +355,91 @@ function rebuildMenu() {
   SpreadsheetApp.getUi().alert('Пересчитано машин: ' + n + '.');
 }
 
+/* ===================== API для диспетчера =====================
+   Только чтение. Доступ по ключу из свойств скрипта (меню «Ссылка для диспетчера»). */
+function admin_(req) {
+  const key = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
+  if (!key || String(req.key || '') !== key) return { ok: false, error: 'bad_key', message: 'Неверный ключ диспетчера' };
+  if (req.action === 'fleet') return { ok: true, cars: fleet_(), tz: Session.getScriptTimeZone() };
+  if (req.action === 'log') {
+    const to = req.to ? new Date(req.to) : new Date();
+    let from = req.from ? new Date(req.from) : new Date(to.getTime() - 31 * 864e5);
+    if (isNaN(from) || isNaN(to)) return { ok: false, error: 'bad_request', message: 'Неверный период' };
+    if (to - from > 400 * 864e5) from = new Date(to.getTime() - 400 * 864e5);
+    return { ok: true, cars: fleet_(), events: adminLog_(from, to, req.plate ? String(req.plate) : ''), tz: Session.getScriptTimeZone() };
+  }
+  return { ok: false, error: 'bad_action' };
+}
+
+/** Все машины из листа «Автомобили» с текущим состоянием (без кодов доступа водителей). */
+function fleet_() {
+  const sh = sheet_(CARS), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, CAR_HEAD.length).getValues().filter(r => String(r[C.plate - 1]).trim()).map(r => {
+    const a = r[C.active - 1], meta = parseMeta_(r[C.meta - 1]);
+    const st = meta ? stateFromMeta_({ plate: '', driver: '' }, meta) : null;
+    const last = r[C.last - 1];
+    return {
+      plate: String(r[C.plate - 1]).trim(), driver: String(r[C.driver - 1]),
+      active: a === true || String(a).toLowerCase() === 'да',
+      lastOdo: meta && meta.lastOdo !== null ? meta.lastOdo : (Number(r[C.odo - 1]) || null),
+      lastTs: meta && meta.lastTs ? meta.lastTs : (last instanceof Date ? last.toISOString() : null),
+      shift: st && st.shift ? st.shift : null,
+    };
+  });
+}
+
+/** Записи журнала за период (по времени события), все машины или одна. Короткие ключи — меньше трафика. */
+function adminLog_(from, to, plate) {
+  const sh = sheet_(LOG), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  const byLabel = {};
+  Object.keys(LABELS).forEach(k => { byLabel[LABELS[k]] = k; });
+  const f = from.getTime(), t = to.getTime(), res = [];
+  sh.getRange(2, 1, n, LOG_HEAD.length).getValues().forEach(r => {
+    const type = byLabel[r[L.type - 1]];
+    if (!type) return;
+    const p = String(r[3]).trim();
+    if (plate && p !== plate) return;
+    const ts = r[L.ts - 1] instanceof Date ? r[L.ts - 1] : new Date(r[L.ts - 1]);
+    if (isNaN(ts) || ts.getTime() < f || ts.getTime() > t) return;
+    const ph = String(r[L.photos - 1] || ''), num = v => (v === '' || v === null || isNaN(Number(v))) ? null : Number(v);
+    const e = { i: String(r[L.id - 1]), t: ts.toISOString(), e: type, o: num(r[L.odo - 1]), p: p, d: String(r[4]) };
+    if (num(r[5]) !== null && num(r[6]) !== null) { e.la = num(r[5]); e.lo = num(r[6]); }
+    if (num(r[7]) !== null) e.a = num(r[7]);
+    if (r[L.place - 1]) e.c = String(r[L.place - 1]);
+    if (num(r[L.liters - 1])) e.l = num(r[L.liters - 1]);
+    if (num(r[L.adblue - 1])) e.b = num(r[L.adblue - 1]);
+    if (/^https?:/.test(ph)) e.f = ph.split('\n'); else if (ph) e.fw = 1;    // fw — фото не сохранены
+    if (r[L.pressed - 1] instanceof Date) e.pr = r[L.pressed - 1].toISOString();
+    res.push(e);
+  });
+  return res;
+}
+
+function dispatcherMenu() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('ADMIN_KEY');
+  if (!key) { key = Utilities.getUuid().replace(/-/g, '').slice(0, 20); props.setProperty('ADMIN_KEY', key); }
+  showLink_('Ссылка для диспетчера', ADMIN_URL + '?key=' + key,
+    'Откройте её на компьютере или телефоне диспетчера. Ссылка даёт просмотр всех машин — не пересылайте её водителям.');
+}
+
+function dispatcherResetMenu() {
+  const ui = SpreadsheetApp.getUi();
+  if (ui.alert('Сменить ключ диспетчера?', 'Все старые ссылки диспетчера перестанут работать.', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  PropertiesService.getScriptProperties().deleteProperty('ADMIN_KEY');
+  dispatcherMenu();
+}
+
+function showLink_(title, url, note) {
+  const html = HtmlService.createHtmlOutput(
+    '<div style="font:14px Arial,sans-serif">' + note + '<br><br>' +
+    '<input style="width:100%;padding:6px;font:13px monospace" readonly value="' + url + '" onclick="this.select()"><br><br>' +
+    '<a href="' + url + '" target="_blank">Открыть</a></div>').setWidth(520).setHeight(170);
+  SpreadsheetApp.getUi().showModalDialog(html, title);
+}
+
 /* ===================== Таблица и меню ===================== */
 
 function onOpen() {
@@ -354,6 +447,9 @@ function onOpen() {
     .addItem('Подготовить таблицу', 'setupMenu')
     .addItem('Создать коды и ссылки', 'generateCodes')
     .addItem('Отчёт по машине', 'reportMenu')
+    .addSeparator()
+    .addItem('Ссылка для диспетчера', 'dispatcherMenu')
+    .addItem('Сменить ключ диспетчера', 'dispatcherResetMenu')
     .addSeparator()
     .addItem('Архивировать старые записи сейчас', 'archiveMenu')
     .addItem('Включить автоархив (1-го числа каждого месяца)', 'archiveTriggerMenu')
