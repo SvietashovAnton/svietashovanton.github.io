@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>«Смена» — учёт смен, пробега и топлива грузовиков на телефоне водителя</title>
+<meta name="description" content="Водитель отмечает смену, загрузку, разгрузку и заправку одной кнопкой. Владелец видит гружёный и пустой пробег, топливо и фото документов в своей Google Таблице. Без трекеров и установки оборудования.">
+<meta property="og:title" content="«Смена» — учёт работы грузовиков без трекеров">
+<meta property="og:description" content="Гружёный и пустой пробег, заправки, фото документов и подсказки по режиму труда и отдыха — с телефона водителя.">
+<meta property="og:image" content="https://svietashovanton.github.io/driver/icon-512.png">
+<meta name="theme-color" content="#1d4ed8">
+<link rel="icon" href="../driver/icon.svg">
+<style>
+:root { --bg: #0b1220; --card: #131c2e; --line: #24324a; --fg: #e8edf6; --muted: #9aa7bd; --blue: #2563eb; --load: #3b82f6; --empty: #ea7a0c; --green: #22c55e; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: #93b4ff; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+header { display: flex; align-items: center; justify-content: space-between; padding: 16px 0; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; color: var(--fg); text-decoration: none; }
+.logo img { width: 36px; height: 36px; border-radius: 9px; }
+nav a { color: var(--muted); text-decoration: none; margin-left: 18px; font-size: 15px; }
+.hero { display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; align-items: center; padding: 36px 0 56px; }
+h1 { font-size: 46px; line-height: 1.1; margin: 0 0 16px; }
+.lead { font-size: 20px; color: var(--muted); margin: 0 0 26px; }
+.cta { display: flex; gap: 12px; flex-wrap: wrap; }
+.btn { display: inline-block; padding: 14px 22px; border-radius: 12px; font-weight: 700; text-decoration: none; border: 1px solid var(--line); color: var(--fg); }
+.btn.pri { background: var(--blue); border-color: var(--blue); color: #fff; }
+.phone { justify-self: center; width: 280px; border-radius: 34px; border: 8px solid #1f2a3f; overflow: hidden; box-shadow: 0 20px 60px rgb(0 0 0 / .5); }
+.phone img { display: block; width: 100%; }
+section { padding: 52px 0; border-top: 1px solid var(--line); }
+h2 { font-size: 32px; margin: 0 0 10px; }
+.sub { color: var(--muted); margin: 0 0 28px; max-width: 720px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+.card b { display: block; font-size: 18px; margin-bottom: 6px; }
+.card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+.ico { font-size: 28px; margin-bottom: 8px; }
+.steps { counter-reset: s; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.steps .card::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--blue); font-weight: 800; margin-bottom: 10px; }
+.shot { width: 100%; border-radius: 14px; border: 1px solid var(--line); display: block; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; }
+ul.check { list-style: none; padding: 0; margin: 0; } ul.check li { padding-left: 28px; position: relative; margin: 10px 0; }
+ul.check li::before { content: "✓"; position: absolute; left: 0; color: var(--green); font-weight: 800; }
+.vs td, .vs th { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; font-size: 15.5px; }
+.vs { border-collapse: collapse; width: 100%; } .vs th { color: var(--muted); font-weight: 600; }
+.pilot { background: linear-gradient(135deg, #1d4ed8, #7c3aed); border-radius: 22px; padding: 34px; }
+.pilot p { color: #e0e7ff; }
+footer { padding: 30px 0 50px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+footer a { color: var(--muted); margin-right: 16px; }
+@media (max-width: 820px) {
+  .hero, .two { grid-template-columns: 1fr; } .grid, .steps { grid-template-columns: 1fr; }
+  h1 { font-size: 34px; } nav { display: none; } .phone { width: 240px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="logo" href="./"><img src="../driver/icon-192.png" alt="">Смена</a>
+  <nav><a href="#how">Как работает</a><a href="#owner">Владельцу</a><a href="#driver">Водителю</a><a href="#pilot">Пилот</a></nav>
+</header>
+
+<div class="hero">
+  <div>
+    <h1>Учёт работы грузовиков — с телефона водителя</h1>
+    <p class="lead">Водитель одной кнопкой отмечает смену, загрузку, разгрузку и заправку. Вы видите гружёный и пустой пробег, топливо и фото документов по каждой машине — без трекеров, звонков и пересылки фото в мессенджерах.</p>
+    <div class="cta">
+      <a class="btn pri" href="../dispatcher/?demo">Посмотреть демо</a>
+      <a class="btn" href="#pilot">Стать пилотной компанией</a>
+    </div>
+  </div>
+  <div class="phone"><img src="../driver/help/img/02-main.jpg" alt="Главный экран приложения водителя"></div>
+</div>
+
+<section id="how">
+  <h2>Как это работает</h2>
+  <p class="sub">Подключение занимает около 15 минут. Ничего не нужно устанавливать в машину, данные хранятся в вашем собственном Google-аккаунте.</p>
+  <div class="steps">
+    <div class="card"><b>Копия таблицы</b><p>Вы создаёте копию Google Таблицы «Смена» со встроенным скриптом. «Мастер установки» проверяет всё сам.</p></div>
+    <div class="card"><b>Ссылка водителю</b><p>Вписываете госномер и водителя — таблица создаёт персональную ссылку. Водитель открывает её и добавляет приложение на экран телефона.</p></div>
+    <div class="card"><b>Всё в одном окне</b><p>Каждое нажатие сразу попадает в таблицу. В приложении диспетчера — сводка по всем машинам, сменам, плечам и заправкам.</p></div>
+  </div>
+</section>
+
+<section id="owner">
+  <div class="two">
+    <div>
+      <h2>Владельцу и диспетчеру</h2>
+      <p class="sub">Ответы на вопросы «где машина, сколько проехал пустым, сколько залил» — без звонков водителю.</p>
+      <ul class="check">
+        <li><b>Гружёный и пустой пробег</b> по каждому плечу: откуда, куда, км по одометру и по прямой</li>
+        <li><b>Смены</b>: длительность, превышение 13 и 15 часов подсвечивается</li>
+        <li><b>Заправки</b>: литры дизеля и AdBlue, примерный расход, фото чеков</li>
+        <li><b>Фото документов</b> при загрузке и разгрузке — сразу на вашем Google Диске</li>
+        <li>Пробег по дням, неделям и месяцам, выгрузка в Excel</li>
+        <li>Данные остаются у вас: таблица и фото в вашем Google-аккаунте</li>
+      </ul>
+    </div>
+    <img class="shot" src="../dispatcher/help/img/05-legs.jpg" alt="Приложение диспетчера: гружёный и пустой пробег">
+  </div>
+</section>
+
+<section id="driver">
+  <div class="two">
+    <img class="shot" src="../driver/help/img/15-rules.jpg" alt="Правила режима труда и отдыха в приложении водителя" style="max-width:300px;justify-self:center">
+    <div>
+      <h2>Водителю</h2>
+      <p class="sub">Простое приложение, которое не мешает работать.</p>
+      <ul class="check">
+        <li><b>8 языков</b>: русский, украинский, польский, английский, немецкий, венгерский, румынский, чешский</li>
+        <li>Работает <b>без интернета</b> — записи отправятся, когда появится связь</li>
+        <li>Подсказки по режиму труда и отдыха: когда истекают 13 и 15 часов, сколько осталось коротких пауз</li>
+        <li>Правила Регламента 561/2006 простыми словами, со схемами</li>
+        <li>Время по тахографу, если кнопку нажали позже</li>
+        <li>Местоположение передаётся <b>только в момент нажатия кнопки</b></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Чем отличается от трекеров</h2>
+  <table class="vs">
+    <tr><th></th><th>GPS-трекер / телематика</th><th>«Смена»</th></tr>
+    <tr><td>Оборудование и монтаж</td><td>нужны</td><td>не нужны — телефон водителя</td></tr>
+    <tr><td>Гружёный / пустой пробег</td><td>обычно нет: трекер не знает, где загрузка</td><td>да, по отметкам водителя</td></tr>
+    <tr><td>Фото документов и чеков</td><td>нет</td><td>да, до 3 фото на событие</td></tr>
+    <tr><td>Где хранятся данные</td><td>на серверах поставщика</td><td>в вашей Google Таблице</td></tr>
+    <tr><td>Подключение новой машины</td><td>заказ и установка</td><td>одна строка в таблице</td></tr>
+  </table>
+</section>
+
+<section id="pilot">
+  <div class="pilot">
+    <h2>Пилот: бесплатно 3 месяца</h2>
+    <p>Ищем 3–5 транспортных компаний с парком от 3 до 50 тягачей. Подключим и настроим бесплатно, в обмен на обратную связь раз в неделю и отзыв по итогам.</p>
+    <div class="cta">
+      <a class="btn pri" style="background:#fff;color:#1d4ed8;border-color:#fff" href="../driver/setup.html">Установить самостоятельно</a>
+      <a class="btn" style="border-color:#c7d2fe;color:#fff" href="../dispatcher/?demo">Демо диспетчера</a>
+    </div>
+    <!-- КОНТАКТ: добавить сюда кнопку связи (Telegram / e-mail), когда будет выбран канал поддержки -->
+  </div>
+</section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <a href="../driver/setup.html">Установка</a>
+    <a href="../dispatcher/help.html">Инструкция диспетчера</a>
+    <a href="../driver/help.html">Инструкция водителя</a>
+    <a href="../legal/privacy.html">Конфиденциальность</a>
+    <a href="../legal/terms.html">Условия</a>
+    <p>© 2026 «Смена». Подсказки по режиму труда и отдыха — справочные и не заменяют тахограф.</p>
+  </div>
+</footer>
+</body>
+</html>

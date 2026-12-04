@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Приложение диспетчера «Смена» — инструкция</title>
+<meta name="theme-color" content="#1d4ed8">
+<link rel="icon" href="../driver/icon.svg">
+<style>
+:root { --bg: #f4f6fb; --card: #fff; --fg: #111827; --muted: #5b6475; --line: #e3e7ef; --blue: #2563eb; --green: #16a34a; --red: #dc2626; --warn: #b45309; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 800px; margin: 0 auto; padding: 0 16px 60px; }
+a { color: var(--blue); }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 24px; margin: 0 0 12px; display: flex; align-items: center; gap: 12px; }
+h2 .n { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-size: 20px; }
+h3 { font-size: 19px; margin: 20px 0 8px; }
+p { margin: 8px 0; }
+.hero { background: linear-gradient(135deg, #1d4ed8, #7c3aed); color: #fff; padding: 26px 16px; margin: 0 -16px 22px; text-align: center; }
+.hero img { width: 68px; height: 68px; border-radius: 16px; }
+.hero p { font-size: 18px; opacity: .95; margin: 6px 0 0; }
+section { background: var(--card); border-radius: 18px; padding: 20px 18px; margin: 0 0 20px; box-shadow: 0 1px 3px rgb(0 0 0 / .06); }
+ol, ul { padding-left: 24px; } li { margin: 6px 0; }
+.ui { display: inline-block; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 6px; padding: 0 6px; font-weight: 600; white-space: nowrap; }
+.tip { background: #ecfdf5; border-left: 4px solid var(--green); padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+.warn { background: #fffbeb; border-left: 4px solid var(--warn); padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+.bad { background: #fef2f2; border-left: 4px solid var(--red); padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+.toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 0 0 22px; }
+.toc a { background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; text-decoration: none; color: var(--fg); font-weight: 600; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; } td, th { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+code { background: #f1f5f9; padding: 1px 5px; border-radius: 5px; font-size: .92em; word-break: break-all; }
+.muted { color: var(--muted); font-size: 15px; }
+.shot { width: 100%; border-radius: 12px; border: 1px solid var(--line); margin: 10px 0; }
+</style>
+</head>
+<body>
+<main>
+<div class="hero">
+  <img src="../driver/icon.svg" alt="">
+  <h1>Приложение диспетчера</h1>
+  <p>Инструкция для владельца, диспетчера и экспедитора</p>
+</div>
+
+<div class="toc">
+  <a href="#open">Как открыть</a>
+  <a href="#screen">Главный экран</a>
+  <a href="#period">Период и машины</a>
+  <a href="#summary">Сводка</a>
+  <a href="#shifts">Смены</a>
+  <a href="#legs">Гружёный / пустой</a>
+  <a href="#fuel">Заправки</a>
+  <a href="#log">Журнал</a>
+  <a href="#calc">Как считается</a>
+  <a href="#faq">Вопросы</a>
+</div>
+
+<section id="open">
+  <h2><span class="n">1</span>Как открыть</h2>
+  <p>Приложение диспетчера показывает все записи водителей вашей компании в одном месте. Оно только читает данные: в таблице ничего не меняет.</p>
+  <ol>
+    <li>Владелец открывает Google Таблицу «Смена» → меню <span class="ui">🚚 Водители</span> → <span class="ui">Ссылка для диспетчера</span>.</li>
+    <li>Откройте ссылку на компьютере (или телефоне) диспетчера и добавьте в закладки. Ключ и адрес таблицы запоминаются в браузере — дальше достаточно открыть <code>svietashovanton.github.io/dispatcher/</code>.</li>
+    <li>На другом компьютере откройте ту же ссылку ещё раз.</li>
+  </ol>
+  <img class="shot" src="help/img/01-login.jpg" alt="Экран входа диспетчера" loading="lazy">
+  <div class="warn">Ссылка даёт просмотр всех машин. Не пересылайте её водителям. Если ссылка попала не туда — в таблице <span class="ui">Сменить ключ диспетчера</span>, старые ссылки перестанут работать.</div>
+  <p>Кнопка <span class="ui">Посмотреть на демо-данных</span> показывает приложение на вымышленных машинах — удобно, чтобы разобраться до подключения.</p>
+</section>
+
+<section id="screen">
+  <h2><span class="n">2</span>Главный экран</h2>
+  <img class="shot" src="help/img/02-summary.jpg" alt="Главный экран: все машины" loading="lazy">
+  <ul>
+    <li><b>Слева</b> — список машин. Зелёная точка — машина на смене. Под госномером — водитель и время последней записи, справа — пробег за выбранный период. Поиск — по госномеру или водителю.</li>
+    <li><b>Вверху</b> — период и кнопка <span class="ui">⟳ Обновить</span>. Данные и так обновляются сами каждые 2 минуты.</li>
+    <li><b>Плитки</b> — пробег, гружёный и пустой пробег (км и %), загрузки/разгрузки, дизель, AdBlue, примерный расход л/100 км.</li>
+    <li><b>Вкладки</b> — Сводка, Смены, Гружёный / пустой пробег, Заправки, Журнал.</li>
+  </ul>
+  <p class="muted">Жёлтая полоса «Скрипт Google Таблицы устарел» означает, что владельцу нужно обновить скрипт в таблице (меню «Обновить скрипт»). Приложение при этом продолжает работать.</p>
+</section>
+
+<section id="period">
+  <h2><span class="n">3</span>Период и выбор машины</h2>
+  <p>Период: <span class="ui">Сегодня</span>, <span class="ui">Вчера</span>, <span class="ui">Неделя</span> (пн–вс), <span class="ui">Месяц</span>, <span class="ui">Прошлый месяц</span>, <span class="ui">30 дней</span> или свои даты в полях справа.</p>
+  <p>Нажмите машину в списке слева — все плитки и вкладки покажут только её. <span class="ui">Все машины</span> — вернуться к общей картине.</p>
+  <img class="shot" src="help/img/03-car.jpg" alt="Одна машина: плитки и график пробега" loading="lazy">
+  <p>Рядом с госномером — водитель, период и статус: «на смене с … · сколько часов». </p>
+</section>
+
+<section id="summary">
+  <h2><span class="n">4</span>Сводка</h2>
+  <ul>
+    <li>Для всех машин — таблица по машинам. Нажмите строку, чтобы открыть машину.</li>
+    <li>График пробега по <span class="ui">Дням</span>, <span class="ui">Неделям</span> или <span class="ui">Месяцам</span>: синий — гружёный, оранжевый — пустой, серый — прочий (пробег, для которого водитель ещё не отметил ни загрузку, ни разгрузку).</li>
+    <li>Под графиком — таблица: пробег, смены, часы на смене, дизель, AdBlue по каждому дню/неделе/месяцу.</li>
+  </ul>
+</section>
+
+<section id="shifts">
+  <h2><span class="n">5</span>Смены</h2>
+  <img class="shot" src="help/img/04-shifts.jpg" alt="Вкладка Смены" loading="lazy">
+  <p>Начало и конец каждой смены (время и координаты), длительность, одометр, пробег смены и из него гружёный и пустой, загрузки/разгрузки, дизель.</p>
+  <ul>
+    <li>Длительность <b style="color:var(--warn)">жёлтым</b> — больше 13 ч, <b style="color:var(--red)">красным</b> — больше 15 ч.</li>
+    <li>✎ — водитель указал время по тахографу (нажал кнопку позже, чем открыл или закрыл смену в тахографе).</li>
+  </ul>
+</section>
+
+<section id="legs">
+  <h2><span class="n">6</span>Гружёный и пустой пробег</h2>
+  <img class="shot" src="help/img/05-legs.jpg" alt="Вкладка Гружёный / пустой пробег" loading="lazy">
+  <p>Каждое плечо: откуда и куда (событие, время, населённый пункт, координаты со ссылкой на карту, одометр), км по одометру, расстояние по прямой между точками GPS и время в пути. Текущее плечо показано «на сейчас».</p>
+  <div class="tip">Если км по одометру намного больше, чем «по прямой» умноженное на 1,3–1,5, стоит уточнить маршрут у водителя.</div>
+</section>
+
+<section id="fuel">
+  <h2><span class="n">7</span>Заправки</h2>
+  <img class="shot" src="help/img/06-fuel.jpg" alt="Вкладка Заправки" loading="lazy">
+  <p>Время, место, координаты, одометр, литры дизеля и AdBlue, км с прошлой заправки и ссылки на фото чеков на Google Диске.</p>
+</section>
+
+<section id="log">
+  <h2><span class="n">8</span>Журнал и выгрузка в Excel</h2>
+  <img class="shot" src="help/img/07-log.jpg" alt="Вкладка Журнал" loading="lazy">
+  <p>Все записи с фильтром по типу события и поиском. В каждой таблице: сортировка по клику на заголовок и кнопка <span class="ui">⭳ CSV (Excel)</span> — файл открывается в Excel.</p>
+</section>
+
+<section id="calc">
+  <h2>Как считается</h2>
+  <ul>
+    <li><b>Пробег смены</b> = одометр конца − одометр начала. Пробег дня, недели, месяца — сумма смен, начатых в этот день (неделю, месяц).</li>
+    <li><b>Гружёный</b> — между загрузкой и разгрузкой (а также загрузка → догруз и разгрузка → следующая разгрузка). <b>Пустой</b> — между разгрузкой и следующей загрузкой. Км — по одометру, который вводит водитель.</li>
+    <li><b>Расход</b> — заправленные литры ÷ пробег за период. Это приблизительная оценка: бак не всегда заправляют до полного.</li>
+    <li>⚠ <b>Отрицательный пробег</b> — одометр в записях уменьшился. Проверьте ввод водителя.</li>
+    <li>В основной таблице хранятся последние 3 месяца, остальное — в архивных таблицах. Поэтому старые периоды здесь пустые.</li>
+  </ul>
+</section>
+
+<section id="phone">
+  <h2>На телефоне</h2>
+  <img class="shot" src="help/img/08-phone.jpg" alt="Приложение диспетчера на телефоне" loading="lazy" style="max-width:360px;display:block;margin:10px auto">
+  <p>Приложение работает и на телефоне: список машин и вкладки располагаются друг под другом.</p>
+</section>
+
+<section id="faq">
+  <h2>Вопросы</h2>
+  <h3>«Ключ не подошёл»</h3>
+  <p>Ключ сменили в таблице. Попросите у владельца новую ссылку (меню «Ссылка для диспетчера»).</p>
+  <h3>Машины нет в списке</h3>
+  <p>Её нет в листе «Автомобили» или не указан госномер. Владелец добавляет машину в таблице и выполняет «Создать коды и ссылки».</p>
+  <h3>Нет свежих записей от водителя</h3>
+  <p>Возможно, у водителя нет связи — записи ждут на телефоне и придут автоматически. Если долго нет записей — позвоните водителю. Владелец может проверить лист «Ошибки» в таблице.</p>
+  <h3>Нет населённого пункта</h3>
+  <p>В момент нажатия не было GPS или исчерпан суточный лимит Google Карт. Координаты и остальные данные при этом сохранены.</p>
+</section>
+</main>
+</body>
+</html>
