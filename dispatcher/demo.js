@@ -86,7 +86,9 @@
         const mine = events.filter(e => e.p === plate);
         const marks = mine.filter(e => e.e === 'start' || e.e === 'end'), last = marks[marks.length - 1], lastEv = mine[mine.length - 1];
         cars.push({ plate, driver, active: true, lastOdo: lastEv ? lastEv.o : null, lastTs: lastEv ? lastEv.t : null,
-          shift: last && last.e === 'start' ? { ts: last.t, odometer: last.o } : null });
+          shift: last && last.e === 'start' ? { ts: last.t, odometer: last.o } : null,
+          // расходы машины, как из листа «Расходы машин»: у одной норма расхода не задана — дизель по заправкам
+          cost: Object.assign({ fix: 3200 + ci * 150, pay: 110, dp: 1.55, ap: 0.6, dn: 29 + ci % 3, an: 5, ax: 5, wt: 40, eu: '6', co2: 1, cur: 'EUR' }, ci === 2 ? { dn: undefined } : {}) });
       }
     });
     // для языков кроме русского и украинского — латинские названия городов и имена
