@@ -109,6 +109,14 @@ td small { color: var(--muted); display: block; font-size: 11px; }
 .ev { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .ev i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .warn { color: var(--warn); } .bad { color: var(--bad); }
+.alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; }
+.alerts > b { margin-right: 4px; }
+.alerts button.al { border: 1px solid var(--line); background: none; color: inherit; border-radius: 99px; padding: 3px 10px; font: inherit; cursor: pointer; }
+.alerts button.al.bad { border-color: var(--bad); color: var(--bad); } .alerts button.al.warn { border-color: var(--warn); color: var(--warn); }
+.alerts .cfg { margin-left: auto; display: flex; gap: 8px; align-items: center; color: var(--muted); }
+.alerts select, .alerts .cfg button { font: inherit; background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
+.cars .dot.bad { background: var(--bad); box-shadow: 0 0 0 3px rgb(239 68 68 / .25); }
+.cars .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px rgb(234 179 8 / .25); }
 .fixed { color: var(--warn); cursor: help; }
 .none { color: var(--muted); text-align: center; padding: 26px; }
 .pct { display: inline-block; width: 48px; height: 6px; border-radius: 3px; background: var(--s-empty); overflow: hidden; vertical-align: middle; margin-left: 6px; }
@@ -176,6 +184,7 @@ td small { color: var(--muted); display: block; font-size: 11px; }
     </aside>
     <main>
       <div class="head"><h1 id="title"></h1><span class="who" id="who"></span><span id="status"></span></div>
+      <div class="alerts" id="alerts" hidden></div>
       <div class="tiles" id="tiles"></div>
       <div class="tabs" id="tabs">
         <button data-t="summary">Сводка</button>

@@ -28,6 +28,7 @@ const S = {
   sel: ALL, preset: 'week', from: null, to: null,   // период [from, to)
   tab: 'summary', gran: 'day', logTypes: new Set(Object.keys(TYPES)), logQuery: '',
   sort: {}, loading: false, updated: null, err: '',
+  quietH: 4,                              // тревога «нет отметок дольше N ч» на смене (0 — не следить)
 };
 
 /* ---------- формат ---------- */
@@ -248,7 +249,7 @@ function renderTop() {
 }
 
 function render() {
-  renderTop(); renderCars();
+  renderTop(); renderCars(); renderAlerts();
   const gs = selGroups(), one = S.sel !== ALL ? S.byPlate.get(S.sel) : null;
   if (one) {
     const c = one.car;
@@ -275,6 +276,53 @@ function isOnShift(c) {
   return !!(g && g.shifts.length && g.shifts[g.shifts.length - 1].open);
 }
 
+/* ---------- тревоги: смена дольше 15 ч, нет отметок N часов ----------
+   Считаем по всем активным машинам, независимо от выбранного периода. */
+const SHIFT_MAX_H = 15;
+const CMR_GRACE_H = 1, CMR_DAYS = 7;   // фото CMR ждём в течение часа после разгрузки, проверяем последние 7 дней
+function carAlerts(c) {
+  if (c.active === false) return [];
+  const g = S.byPlate.get(c.plate), now = Date.now(), out = [];
+  // разгрузки без фото документов (CMR)
+  const noCmr = g ? g.events.filter(e => e.type === 'unload' && !e.photos.length && now - e.ts > CMR_GRACE_H * 3600e3 && now - e.ts < CMR_DAYS * 864e5) : [];
+  if (noCmr.length) {
+    const last = noCmr[noCmr.length - 1], wait = noCmr.every(e => e.photoWarn);
+    out.push({ kind: 'warn', key: 'cmr', st: last.ts, cmr: last.id,
+      text: (wait ? 'фото CMR ждут на телефоне' : 'нет фото CMR') + (noCmr.length > 1 ? ` · разгрузок: ${noCmr.length}` : ` · разгрузка ${dt(last.ts)}${last.place ? ', ' + esc(last.place) : ''}`) });
+  }
+  if (!isOnShift(c)) return out;
+  const open = g && g.shifts.length && g.shifts[g.shifts.length - 1].open ? g.shifts[g.shifts.length - 1] : null;
+  const st = c.shift ? new Date(c.shift.ts) : open ? open.start.ts : null;
+  if (!st) return out;
+  const shiftMs = now - st;
+  if (shiftMs > SHIFT_MAX_H * 3600e3) out.push({ kind: 'bad', key: 'long', st, text: `смена ${dur(shiftMs)}` });
+  const lasts = [g && g.lastEv ? +g.lastEv.ts : 0, c.lastTs ? +new Date(c.lastTs) : 0, +st];
+  const idle = now - Math.max(...lasts);
+  if (S.quietH && idle > S.quietH * 3600e3) out.push({ kind: 'warn', key: 'quiet', st, text: `нет отметок ${dur(idle)}` });
+  return out;
+}
+function allAlerts() { return S.cars.flatMap(c => carAlerts(c).map(a => ({ ...a, c }))); }
+const notified = new Set();
+function renderAlerts() {
+  const al = allAlerts(), box = $('alerts');
+  document.title = (al.length ? `(${al.length}) ` : '') + 'Kabina Dispo — диспетчер автопарка';
+  const quietSel = `<label>нет отметок дольше <select id="quietH">${[0, 2, 3, 4, 6, 8].map(h => `<option value="${h}"${h === S.quietH ? ' selected' : ''}>${h ? h + ' ч' : 'не следить'}</option>`).join('')}</select></label>`;
+  const canNotify = 'Notification' in window && Notification.permission === 'default';
+  box.hidden = false;
+  box.innerHTML = (al.length
+    ? `<b>⚠ Внимание:</b>` + al.map(a => `<button class="al ${a.kind}" data-p="${esc(a.c.plate)}" title="${esc(a.c.driver || '')}">${esc(a.c.plate)} · ${a.text}</button>`).join('')
+    : `<span class="muted">Тревог нет: все смены короче ${SHIFT_MAX_H} ч${S.quietH ? `, отметки не реже чем раз в ${S.quietH} ч` : ''}, у разгрузок есть фото CMR.</span>`) +
+    `<span class="cfg">${quietSel}${canNotify ? '<button id="notifyOn">Уведомления на компьютер</button>' : ''}</span>`;
+  // уведомление браузера — один раз на тревогу (машина + вид + смена)
+  if ('Notification' in window && Notification.permission === 'granted' && !S.demo) {
+    for (const a of al) {
+      const k = a.c.plate + '|' + a.key + '|' + (a.cmr || +a.st);
+      if (notified.has(k)) continue; notified.add(k);
+      try { new Notification(`${a.c.plate}: ${a.text.replace(/&[^;]+;/g, ' ')}`, { body: a.c.driver || '', tag: k, icon: '../driver/icon-192.png' }); } catch {}
+    }
+  }
+}
+
 function renderCars() {
   const q = $('carSearch').value.trim().toLowerCase();
   const all = totals([...S.byPlate.values()]);
@@ -282,10 +330,11 @@ function renderCars() {
     `<span class="sub">${S.cars.length} машин · гружёный ${pct(all.loaded, all.loaded + all.empty) ?? '—'}%</span></li>`;
   S.cars.forEach(c => {
     if (q && !(c.plate + ' ' + c.driver).toLowerCase().includes(q)) return;
-    const g = S.byPlate.get(c.plate), t = totals([g]), on = isOnShift(c);
+    const g = S.byPlate.get(c.plate), t = totals([g]), on = isOnShift(c), al = carAlerts(c);
+    const alk = al.some(a => a.kind === 'bad') ? 'bad' : al.length ? 'warn' : '';
     const last = g.lastEv ? g.lastEv.ts : (c.lastTs ? new Date(c.lastTs) : null);
     const sub = on ? 'на смене' + (c.shift ? ' с ' + tstr(new Date(c.shift.ts)) : '') + ' · ' + esc(c.driver) : esc(c.driver) + (last ? ' · ' + dt(last) : '');
-    html += `<li data-p="${esc(c.plate)}" class="${S.sel === c.plate ? 'on' : ''}${c.active === false ? ' off' : ''}"><span class="dot${on ? ' on' : ''}"></span>` +
+    html += `<li data-p="${esc(c.plate)}" class="${S.sel === c.plate ? 'on' : ''}${c.active === false ? ' off' : ''}"><span class="dot${alk ? ' ' + alk : on ? ' on' : ''}"${al.length ? ` title="${al.map(a => a.text).join(', ')}"` : ''}></span>` +
       `<b>${esc(c.plate)}</b><span class="km">${t.km ? km(t.km) : ''}</span><span class="sub">${sub}</span></li>`;
   });
   $('cars').innerHTML = html;
@@ -526,7 +575,7 @@ function viewLog(gs) {
 
 /* ---------- действия ---------- */
 function selectCar(p) { S.sel = p; savePrefs(); render(); window.scrollTo({ top: 0 }); }
-function savePrefs() { try { localStorage.setItem('dispatcher-prefs', JSON.stringify({ sel: S.sel, tab: S.tab, gran: S.gran, preset: S.preset })); } catch {} }
+function savePrefs() { try { localStorage.setItem('dispatcher-prefs', JSON.stringify({ sel: S.sel, tab: S.tab, gran: S.gran, preset: S.preset, quietH: S.quietH })); } catch {} }
 
 function bind() {
   $('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; setPreset(b.dataset.p); savePrefs(); load(); };
@@ -539,6 +588,11 @@ function bind() {
   $('dFrom').onchange = custom; $('dTo').onchange = custom;
   $('refresh').onclick = () => load(true);
   $('carSearch').oninput = renderCars;
+  $('alerts').addEventListener('click', e => {
+    const b = e.target.closest('button.al'); if (b) return selectCar(b.dataset.p);
+    if (e.target.id === 'notifyOn') Notification.requestPermission().then(render);
+  });
+  $('alerts').addEventListener('change', e => { if (e.target.id === 'quietH') { S.quietH = +e.target.value; savePrefs(); render(); } });
   $('cars').onclick = e => { const li = e.target.closest('li'); if (li) selectCar(li.dataset.p); };
   $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.t; savePrefs(); render(); };
   $('view').addEventListener('click', e => {
@@ -563,7 +617,12 @@ function bind() {
   $('view').addEventListener('focusout', e => { if (e.target.id === 'logQ') S._logFocus = false; });
   let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (S.tab === 'summary') render(); }, 150); });
   // автообновление раз в 2 минуты, пока вкладка открыта
-  setInterval(() => { if (!document.hidden && !S.loading && S.key && !S.demo) load(true); }, 120000);
+  // в фоне — раз в 5 минут, если включены уведомления (чтобы тревога пришла и при свёрнутой вкладке)
+  setInterval(() => {
+    if (S.loading || !S.key || S.demo) return;
+    const bg = 'Notification' in window && Notification.permission === 'granted';
+    if (!document.hidden || (bg && Date.now() - S.updated > 290000)) load(true);
+  }, 120000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.updated && Date.now() - S.updated > 120000 && !S.demo) load(true); });
   $('demoExit').onclick = () => { S.demo = false; history.replaceState(null, '', location.pathname); showLogin(''); };
 }
@@ -585,7 +644,7 @@ function start(key, demo) {
 }
 
 (function init() {
-  try { const p = JSON.parse(localStorage.getItem('dispatcher-prefs') || '{}'); if (p.sel) S.sel = p.sel; if (p.tab) S.tab = p.tab; if (p.gran) S.gran = p.gran; if (p.preset && p.preset !== 'custom') S.preset = p.preset; } catch {}
+  try { const p = JSON.parse(localStorage.getItem('dispatcher-prefs') || '{}'); if (p.sel) S.sel = p.sel; if (p.tab) S.tab = p.tab; if (p.gran) S.gran = p.gran; if (p.preset && p.preset !== 'custom') S.preset = p.preset; if (p.quietH != null) S.quietH = +p.quietH; } catch {}
   setPreset(S.preset);
   const u = new URL(location.href), k = u.searchParams.get('key');
   if (k || u.searchParams.has('s')) {
