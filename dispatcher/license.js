@@ -6,7 +6,7 @@
    Без ключа — бесплатный режим: в Kabina Dispo видны 2 машины. Приложения водителей не ограничиваются никогда. */
 
 // Открытый ключ подписи (JWK). null — лицензии пока не проверяются, ограничений нет.
-const LIC_PUBKEY = null;
+const LIC_PUBKEY = { kty: "EC", crv: "P-256", x: "VDLlBzdJOYGTCJzkTOva6vSNhL2WPvkukWG87o0fJ3Y", y: "q7bvnnt59ouy1SSjxJlH-7sfAo1cU0FwSOzsCXoO7ic" }; // ключ Антона от 04.12.2026
 const LIC_FREE_CARS = 2, LIC_GRACE_DAYS = 14;
 
 const b64uDecode = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
