@@ -39,7 +39,7 @@
  * - После обновления этого файла: Развернуть → Управление развертываниями → ✏️ → Новая версия.
  */
 
-const SCRIPT_VERSION = 22;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
+const SCRIPT_VERSION = 23;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
 const APP_URL = 'https://svietashovanton.github.io/driver/';
 const SETUP_URL = 'https://svietashovanton.github.io/driver/setup.html';
 const CODE_URL = 'https://raw.githubusercontent.com/SvietashovAnton/svietashovanton.github.io/master/driver/google-apps-script.gs';
@@ -389,13 +389,13 @@ function rebuildMenu() {
 function admin_(req) {
   const key = adminKey_(false);
   if (!key || String(req.key || '') !== key) return { ok: false, error: 'bad_key', message: 'Неверный ключ диспетчера' };
-  if (req.action === 'fleet') return { ok: true, cars: fleet_(), tz: Session.getScriptTimeZone() };
+  if (req.action === 'fleet') return Object.assign({ ok: true, cars: fleet_(), tz: Session.getScriptTimeZone() }, licenseInfo_());
   if (req.action === 'log') {
     const to = req.to ? new Date(req.to) : new Date();
     let from = req.from ? new Date(req.from) : new Date(to.getTime() - 31 * 864e5);
     if (isNaN(from) || isNaN(to)) return { ok: false, error: 'bad_request', message: 'Неверный период' };
     if (to - from > 400 * 864e5) from = new Date(to.getTime() - 400 * 864e5);
-    return { ok: true, cars: fleet_(), events: adminLog_(from, to, req.plate ? String(req.plate) : ''), tz: Session.getScriptTimeZone() };
+    return Object.assign({ ok: true, cars: fleet_(), events: adminLog_(from, to, req.plate ? String(req.plate) : ''), tz: Session.getScriptTimeZone() }, licenseInfo_());
   }
   return { ok: false, error: 'bad_action' };
 }
@@ -460,6 +460,27 @@ function adminKey_(create) {
   return key;
 }
 
+/* ===================== Лицензия =====================
+   Ключ лицензии хранится в свойствах скрипта. Проверяет его подпись приложение диспетчера:
+   ключ привязан к этой таблице (sid), числу машин и сроку. Водителей лицензия не касается. */
+function licenseInfo_() {
+  return { lic: PropertiesService.getScriptProperties().getProperty('LICENSE') || '', sid: SpreadsheetApp.getActiveSpreadsheet().getId() };
+}
+
+function licenseMenu() {
+  const ui = SpreadsheetApp.getUi(), props = PropertiesService.getScriptProperties(), cur = props.getProperty('LICENSE') || '';
+  const r = ui.prompt('Ключ лицензии Kabina',
+    (cur ? 'Сейчас введён ключ: ' + cur.slice(0, 16) + '…\n\n' : 'Ключ не введён — работает бесплатный режим (до 2 машин в Kabina Dispo).\n\n') +
+    'Вставьте ключ из письма. Чтобы удалить ключ, введите «-».\nID этой таблицы (нужен для выпуска ключа): ' + SpreadsheetApp.getActiveSpreadsheet().getId(),
+    ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const v = r.getResponseText().replace(/\s+/g, '');
+  if (v === '-') { props.deleteProperty('LICENSE'); ui.alert('Ключ удалён.'); return; }
+  if (!/^[\w-]{20,}\.[\w-]{40,}$/.test(v)) { ui.alert('Это не похоже на ключ Kabina. Скопируйте его из письма целиком.'); return; }
+  props.setProperty('LICENSE', v);
+  ui.alert('Ключ сохранён. Kabina Dispo проверит его при следующем обновлении данных.');
+}
+
 function dispatcherMenu() {
   const key = adminKey_(true);
   showLink_('Ссылка для диспетчера', dispatcherLink_(key),
@@ -492,6 +513,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Ссылка для диспетчера', 'dispatcherMenu')
     .addItem('Сменить ключ диспетчера', 'dispatcherResetMenu')
+    .addItem('Ключ лицензии', 'licenseMenu')
     .addSeparator()
     .addItem('Архивировать старые записи сейчас', 'archiveMenu')
     .addItem('Включить автоархив (1-го числа каждого месяца)', 'archiveTriggerMenu')
@@ -1073,7 +1095,8 @@ function supportReport_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet(), tz = Session.getScriptTimeZone(), fmt = d => Utilities.formatDate(d, tz, 'yyyy-MM-dd HH:mm');
   const L1 = [];
   L1.push('Kabina — отчёт для поддержки, ' + fmt(new Date()) + ' (' + tz + ')');
-  L1.push('Версия скрипта: ' + SCRIPT_VERSION + '; веб-приложение: ' + (webAppId_() ? 'задано' : 'НЕ задано') + '; ключ диспетчера: ' + (adminKey_(false) ? 'есть' : 'нет'));
+  L1.push('Версия скрипта: ' + SCRIPT_VERSION + '; веб-приложение: ' + (webAppId_() ? 'задано' : 'НЕ задано') + '; ключ диспетчера: ' + (adminKey_(false) ? 'есть' : 'нет') +
+    '; ключ лицензии: ' + (PropertiesService.getScriptProperties().getProperty('LICENSE') ? 'введён' : 'нет'));
   let cells = 0;
   ss.getSheets().forEach(sh => { cells += sh.getMaxRows() * sh.getMaxColumns(); });
   L1.push('Листы: ' + ss.getSheets().map(sh => sh.getName() + ' (' + Math.max(0, sh.getLastRow() - 1) + ')').join(', ') + '; ячеек: ' + cells + ' из 10 000 000');

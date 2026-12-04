@@ -108,6 +108,8 @@ async function load(force) {
     } else {
       const j = await api('log', { from: f.toISOString(), to: t.toISOString() });
       cars = j.cars; events = j.events;
+      S.lic = await checkLicense(j.lic, j.sid);
+      ({ cars, events } = applyLicense(cars, events, S.lic));
     }
     ingest(cars, events); S.range = [f, t]; S.updated = new Date();
   } catch (e) {
@@ -115,6 +117,32 @@ async function load(force) {
     if (e.code === 'bad_key') { localStorage.removeItem(KEY_LS); return showLogin(L('badKey', { m: e.message })); }
   } finally { S.loading = false; }
   render();
+}
+
+/* Лицензия: без ключа (или с просроченным) Kabina Dispo показывает первые машины в пределах лимита.
+   Таблица и приложения водителей не ограничиваются. */
+function applyLicense(cars, events, lic) {
+  const active = cars.filter(c => c.active !== false).sort((a, b) => a.plate.localeCompare(b.plate));
+  lic.total = active.length;
+  if (!(active.length > lic.max)) { lic.limited = false; return { cars, events }; }
+  const keep = new Set(active.slice(0, lic.max).map(c => c.plate));
+  lic.limited = true;
+  return { cars: cars.filter(c => keep.has(c.plate)), events: events.filter(e => keep.has(e.p)) };
+}
+function renderLicense() {
+  const bar = $('licBar'), lic = S.lic;
+  if (!bar) return;
+  const dd = d => d ? dstr(d) + (d.getFullYear() === new Date().getFullYear() ? '.' + d.getFullYear() : '') : '';
+  let msg = '';
+  if (lic && !S.demo) {
+    const v = { max: lic.max, n: lic.total, d: dd(lic.until), g: dd(lic.graceEnd) };
+    if (lic.mode === 'grace') msg = L('licGrace', { ...v, max: LIC_FREE_CARS });
+    else if (lic.limited && lic.mode === 'paid') msg = L('licOver', v);
+    else if (lic.limited) msg = (lic.mode === 'invalid' ? L('licInvalid') + ' ' : lic.mode === 'expired' ? L('licExpired', v) + ' ' : '') + L('licFree', v);
+    else if (lic.mode === 'paid' && lic.soon) msg = L('licSoon', v);
+    if (msg && lic.limited) msg += ' ' + L('licDrivers');
+  }
+  bar.hidden = !msg; bar.textContent = msg;
 }
 
 function ingest(cars, raw) {
@@ -248,7 +276,7 @@ function renderTop() {
 }
 
 function render() {
-  renderTop(); renderCars(); renderAlerts();
+  renderTop(); renderLicense(); renderCars(); renderAlerts();
   const gs = selGroups(), one = S.sel !== ALL ? S.byPlate.get(S.sel) : null;
   if (one) {
     const c = one.car;
