@@ -208,6 +208,44 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
 .rbr i { position: absolute; left: 1px; right: 1px; top: 0; height: 6px; border: 1.5px solid var(--muted); border-top: 0; border-radius: 0 0 4px 4px; }
 .rbar { grid-auto-rows: 30px 22px 22px; }
 .rnote { font-size: 12px; color: var(--muted); margin: 14px 2px 0; }
+/* задания от диспетчера */
+.taskbtn { width: 100%; display: flex; align-items: center; gap: 12px; margin: -4px 0 14px; padding: 12px 14px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: 500 15px var(--font); cursor: pointer; text-align: left; }
+.taskbtn > svg { width: 26px; height: 26px; color: #38bdf8; flex: none; }
+.taskbtn > span { flex: 1; min-width: 0; }
+.taskbtn > span b { display: block; font-size: 16px; }
+.taskbtn > span small { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.taskbtn > b { color: var(--muted); font-size: 20px; }
+.taskbtn.new { border-color: #38bdf8; box-shadow: 0 0 0 3px rgb(56 189 248 / .2); }
+.tnew { font-style: normal; background: #38bdf8; color: #00121f; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+.tcard { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+.tcard.new { border-color: #38bdf8; }
+.tcard.done, .tcard.cancelled { opacity: .6; }
+.tcard .th { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 18px; }
+.tst { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.tst.new { background: #38bdf8; color: #00121f; } .tst.accepted { background: rgb(34 197 94 / .2); color: var(--ok); }
+.tst.cancelled { color: var(--bad); }
+.tstops { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tstops li { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; padding: 8px; border-radius: 12px; background: var(--surface-2); }
+.tstops li.next { outline: 2px solid #38bdf8; }
+.tstops li.done .m b, .tstops li.done .addr { text-decoration: line-through; color: var(--muted); }
+.tstops .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; }
+.tstops .ic svg { width: 20px; height: 20px; }
+.tstops .m { min-width: 0; }
+.tstops .m b { display: block; font-size: 13px; color: var(--muted); font-weight: 600; }
+.tstops .addr { display: block; font-size: 16px; font-weight: 600; word-break: break-word; }
+.tstops small { display: block; color: var(--muted); font-size: 13px; }
+.tstops small.ok { color: var(--ok); }
+.navbtn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 10px; border-radius: 12px; background: var(--load);
+  color: #fff; text-decoration: none; font-size: 12px; font-weight: 600; }
+.navbtn svg { width: 22px; height: 22px; }
+.tnote { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--bg); white-space: pre-wrap; word-break: break-word; font-size: 15px; }
+.tcross { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 15px; display: grid; gap: 4px; }
+.tcross b { font-size: 13px; color: var(--muted); } .tcross small { color: var(--muted); }
+.tmeta { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.tchanged { color: var(--warn); font-size: 13px; margin: -4px 0 8px; }
+.tack { width: 100%; margin-top: 12px; background: var(--ok); color: #052e16; font-size: 18px; }
+select { width: 100%; font: 500 16px var(--font); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(160%);
   background: #f1f5f9; color: #0f172a; padding: 12px 18px; border-radius: 14px; font-weight: 600; transition: transform .25s;
   width: max-content; max-width: calc(100% - 32px); z-index: 10; text-align: center; }
@@ -229,6 +267,9 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.34 9.5 4.75 4.75 0 0 0 6.75 19z"/></symbol>
   <symbol id="i-img" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></symbol>
+  <symbol id="i-task" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M8.5 11l2 2 4-4M8.5 17h7"/></symbol>
+  <symbol id="i-nav" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
 </svg>
 
@@ -260,6 +301,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
     <div class="dot"></div>
     <div><div class="t" id="statusT"></div><div class="s" id="statusS">—</div></div>
   </div>
+  <button class="taskbtn" id="taskBtn" type="button" hidden></button>
   <button class="rulesbtn" id="rulesBtn" type="button"><svg><use href="#i-book"/></svg><span data-i18n="rules">Режим труда и отдыха</span><b>›</b></button>
 
   <div class="grid">
@@ -283,6 +325,18 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
   <div class="tiles" id="stTiles"></div>
   <div class="stmsg" id="stMsg"></div>
   <div id="stList"></div>
+</div>
+
+<!-- Задания от диспетчера -->
+<div class="wrap" id="taskView" hidden>
+  <div class="topbar">
+    <button class="iconbtn" id="taskBack" aria-label="Назад" data-i18n-aria="back"><svg><use href="#i-back"/></svg></button>
+    <h1 data-i18n="tasks">Задания</h1>
+    <button class="iconbtn" id="taskReload" aria-label="Обновить" data-i18n-aria="refreshTasks"><svg><use href="#i-refresh"/></svg></button>
+  </div>
+  <div class="stmsg" id="taskMsg"></div>
+  <div id="taskList"></div>
+  <p class="small" data-i18n="taskHint">Задания приходят при открытии приложения и раз в 5 минут. Загрузку и разгрузку отмечайте кнопками на главном экране — приложение предложит точку задания.</p>
 </div>
 
 <!-- Режим труда и отдыха -->
@@ -311,6 +365,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
     <label for="evOdo" data-i18n="odoLabel">Показания одометра, км</label>
     <input class="big" type="number" inputmode="numeric" id="evOdo" min="0" step="1" placeholder="000000" required>
     <div class="hint" id="odoHint"></div>
+    <div id="taskBox" hidden><label for="evTask" data-i18n="taskFor">Точка задания</label><select id="evTask"></select></div>
     <div class="pair" id="fuelBox" hidden>
       <div><label for="evLiters" data-i18n="dieselL">Дизель, л</label><input type="number" inputmode="decimal" id="evLiters" min="0" max="2000" step="0.01" placeholder="0"></div>
       <div><label for="evAdblue" data-i18n="adblueL">AdBlue, л</label><input type="number" inputmode="decimal" id="evAdblue" min="0" max="500" step="0.01" placeholder="0"></div>
