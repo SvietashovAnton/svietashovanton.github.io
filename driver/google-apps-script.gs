@@ -39,7 +39,7 @@
  * - После обновления этого файла: Развернуть → Управление развертываниями → ✏️ → Новая версия.
  */
 
-const SCRIPT_VERSION = 21;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
+const SCRIPT_VERSION = 22;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
 const APP_URL = 'https://svietashovanton.github.io/driver/';
 const SETUP_URL = 'https://svietashovanton.github.io/driver/setup.html';
 const CODE_URL = 'https://raw.githubusercontent.com/SvietashovAnton/svietashovanton.github.io/master/driver/google-apps-script.gs';
@@ -85,7 +85,8 @@ function doPost(e) {
     }
     if (req.action === 'events') {
       lock = LockService.getScriptLock();
-      lock.waitLock(28000);
+      // таблица занята другой записью дольше 25 с — приложение повторит отправку с нарастающей паузой
+      if (!lock.tryLock(25000)) { lock = null; return out({ ok: false, error: 'busy', message: 'Сервер занят, повтор через минуту' }); }
       setup_();
       const r = saveEvents_(car, req.events || []);
       return out({ ok: true, saved: r.saved, places: r.places, photos: r.photos, photoErr: r.photoErr, state: state_(car) });
@@ -207,8 +208,9 @@ function saveEvents_(car, events) {
   return { saved: saved, places: places, photos: photos, photoErr: photoErr };
 }
 
-/** Населённый пункт по координатам (геокодер Google, ответ на русском, кэш 6 ч). */
-function place_(lat, lon) {
+/** Населённый пункт по координатам (геокодер Google, ответ на русском, кэш 6 ч).
+ *  strict: при сбое или исчерпании лимита бросить ошибку (ночное дозаполнение останавливается), иначе вернуть ''. */
+function place_(lat, lon, strict) {
   try {
     const cache = CacheService.getScriptCache();
     const key = 'geo_' + lat.toFixed(3) + '_' + lon.toFixed(3);
@@ -224,10 +226,12 @@ function place_(lat, lon) {
         if (!country && t.indexOf('country') >= 0) country = a.long_name;
       }));
     }
+    if (r.status !== 'OK' && r.status !== 'ZERO_RESULTS') throw new Error('geocoder: ' + r.status);   // лимит и сбои не кэшируем
     const s = [city || area, country].filter(String).join(', ');
     cache.put(key, s, 21600);
     return s;
   } catch (err) {
+    if (strict) throw err;
     return '';
   }
 }
@@ -492,6 +496,11 @@ function onOpen() {
     .addItem('Архивировать старые записи сейчас', 'archiveMenu')
     .addItem('Включить автоархив (1-го числа каждого месяца)', 'archiveTriggerMenu')
     .addItem('Пересчитать состояние машин', 'rebuildMenu')
+    .addSeparator()
+    .addItem('Проверить и починить таблицу', 'repairMenu')
+    .addItem('Включить ночное обслуживание (копии и города)', 'nightlyTriggerMenu')
+    .addItem('Резервную копию сейчас', 'backupMenu')
+    .addItem('Отчёт для поддержки', 'supportMenu')
     .addSeparator()
     .addItem('Обновить скрипт (версия ' + SCRIPT_VERSION + ')', 'updateMenu')
     .addToUi();
@@ -829,6 +838,9 @@ function setupWizard() {
   add(!!key, 'Ссылка для диспетчера', key ? '' : 'Выполните «Ссылка для диспетчера».');
   const arch = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'archiveOld');
   add(arch, 'Автоархив (1-го числа каждого месяца)', arch ? '' : 'Рекомендуем: «Включить автоархив» — основная таблица останется быстрой.');
+  const night = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'nightly');
+  add(night, 'Ночное обслуживание: резервная копия журнала (14 дней) и дозаполнение городов',
+    night ? '' : 'Рекомендуем: «Включить ночное обслуживание (копии и города)».');
 
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const bad = rows.filter(r => !r[0]).length;
@@ -853,4 +865,250 @@ function updateMenu() {
     'После обновления обновите вкладку с таблицей и запустите «Мастер установки».</p>' +
     '<p><a href="' + SETUP_URL + '#update" target="_blank">Инструкция с картинками</a></p></div>';
   SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(560).setHeight(330), 'Обновление скрипта');
+}
+
+
+/* ===================== Ночное обслуживание =====================
+   Каждую ночь (~2:00): резервная копия журнала и автомобилей (хранится 14 дней) и дозаполнение
+   населённых пунктов, которые днём не определились (исчерпан лимит геокодера или сбой). */
+const BACKUP_DAYS = 14;
+const BACKUP_PREFIX = 'Kabina — копия ';
+const GEO_PER_NIGHT = 300;          // ≤ 1/3 суточного лимита геокодера обычного аккаунта Google (1000)
+
+function nightly() {
+  try { backupNow_(); } catch (e) { logError_('backup', e); }
+  try { backfillPlaces_(); } catch (e) { logError_('places', e); }
+}
+
+function nightlyTriggerMenu() {
+  const has = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'nightly');
+  if (!has) ScriptApp.newTrigger('nightly').timeBased().everyDays(1).atHour(2).create();
+  SpreadsheetApp.getUi().alert(has ? 'Ночное обслуживание уже включено.' :
+    'Включено: каждую ночь около 2:00 создаётся резервная копия журнала и автомобилей (хранится ' + BACKUP_DAYS +
+    ' дней, папка «Kabina — резервные копии» на Диске) и дозаполняются населённые пункты.');
+}
+
+function backupMenu() {
+  const r = backupNow_();
+  SpreadsheetApp.getUi().alert('Резервная копия создана: «' + r.name + '» (записей журнала: ' + r.rows + ').\n' +
+    'Папка на Диске: «Kabina — резервные копии». Старше ' + BACKUP_DAYS + ' дней удалено: ' + r.removed + '.');
+}
+
+/** Копия листов «Журнал» и «Автомобили» в отдельную таблицу; копии старше BACKUP_DAYS дней — в корзину. */
+function backupNow_() {
+  const src = SpreadsheetApp.getActiveSpreadsheet(), tz = Session.getScriptTimeZone();
+  const name = BACKUP_PREFIX + Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const folder = backupFolder_();
+  // одна копия в день: повторный запуск перезаписывает сегодняшнюю
+  const same = folder.getFilesByName(name);
+  while (same.hasNext()) same.next().setTrashed(true);
+  const data = {};
+  [LOG, CARS].forEach(n => {                 // читаем под блокировкой, чтобы не попасть на середину записи
+    const sh = src.getSheetByName(n);
+    data[n] = sh ? sh.getDataRange().getValues() : [];
+  });
+  const copy = SpreadsheetApp.create(name);
+  try { DriveApp.getFileById(copy.getId()).moveTo(folder); } catch (e) { /* останется в корне Диска */ }
+  const first = copy.getSheets()[0].setName(LOG);
+  [LOG, CARS].forEach((n, i) => {
+    const v = data[n]; if (!v.length) return;
+    const sh = i ? copy.insertSheet(n) : first;
+    if (sh.getMaxRows() < v.length) sh.insertRowsAfter(sh.getMaxRows(), v.length - sh.getMaxRows());
+    if (sh.getMaxColumns() < v[0].length) sh.insertColumnsAfter(sh.getMaxColumns(), v[0].length - sh.getMaxColumns());
+    sh.getRange(1, 1, v.length, v[0].length).setValues(v);
+    sh.getRange(1, 1, 1, v[0].length).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  });
+  const limit = Utilities.formatDate(new Date(Date.now() - BACKUP_DAYS * 864e5), tz, 'yyyy-MM-dd');
+  let removed = 0;
+  const it = folder.getFiles();
+  while (it.hasNext()) {
+    const f = it.next(), d = f.getName().slice(BACKUP_PREFIX.length);
+    if (f.getName().indexOf(BACKUP_PREFIX) === 0 && /^\d{4}-\d\d-\d\d$/.test(d) && d < limit) { f.setTrashed(true); removed++; }
+  }
+  return { name: name, rows: Math.max(0, data[LOG].length - 1), removed: removed };
+}
+
+function backupFolder_() {
+  const props = PropertiesService.getScriptProperties(), ssId = SpreadsheetApp.getActiveSpreadsheet().getId();
+  try {
+    const id = props.getProperty('BACKUP_ROOT');
+    if (id && props.getProperty('BACKUP_FOR') === ssId) { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; }
+  } catch (err) { /* создадим */ }
+  const f = DriveApp.createFolder('Kabina — резервные копии');
+  props.setProperties({ BACKUP_ROOT: f.getId(), BACKUP_FOR: ssId });
+  return f;
+}
+
+/** Населённые пункты для загрузок/разгрузок/заправок с GPS, где колонка пустая. Геокодер вызывается без блокировки,
+ *  запись — под блокировкой и только если строка всё ещё та же (по ID). */
+function backfillPlaces_() {
+  const sh = sheet_(LOG), last = sh.getLastRow();
+  if (last < 2) return 0;
+  const from = Math.max(2, last - DEDUP_ROWS + 1), n = last - from + 1;
+  const v = sh.getRange(from, 1, n, LOG_HEAD.length).getValues();
+  const byLabel = {}; Object.keys(LABELS).forEach(k => { byLabel[LABELS[k]] = k; });
+  const todo = [];
+  for (let i = 0; i < n && todo.length < GEO_PER_NIGHT; i++) {
+    const r = v[i], type = byLabel[r[L.type - 1]];
+    if (!PLACE_TYPES[type] || String(r[L.place - 1]).trim()) continue;
+    if (typeof r[5] !== 'number' || typeof r[6] !== 'number') continue;
+    todo.push({ row: from + i, id: String(r[L.id - 1]), lat: r[5], lon: r[6] });
+  }
+  const found = [];
+  for (const t of todo) {
+    let p;
+    try { p = place_(t.lat, t.lon, true); } catch (e) { break; }     // лимит исчерпан — продолжим следующей ночью
+    if (p) found.push([t, p]);
+  }
+  if (!found.length) return 0;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(60000)) return 0;
+  let filled = 0;
+  try {
+    found.forEach(([t, p]) => {
+      if (String(sh.getRange(t.row, L.id).getValue()) !== t.id) return;   // журнал сдвинулся (архив) — пропускаем
+      const cell = sh.getRange(t.row, L.place);
+      if (!String(cell.getValue()).trim()) { cell.setValue(p); filled++; }
+    });
+  } finally { lock.releaseLock(); }
+  return filled;
+}
+
+/* ===================== Проверить и починить =====================
+   Безопасные исправления делаются сразу, удаление повторов — только после подтверждения. */
+function repairMenu() {
+  const ui = SpreadsheetApp.getUi(), done = [], found = [];
+  try { setup_(); } catch (e) {
+    ui.alert('Структура таблицы нарушена', String(e.message || e) + '\n\nПосле исправления запустите проверку ещё раз.', ui.ButtonSet.OK);
+    return;
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  let dups = [];
+  try {
+    protect_(ss.getSheetByName(CARS), CARS); protect_(ss.getSheetByName(LOG), LOG);
+    done.push('Заголовки и защита листов от случайной правки проверены');
+
+    // Журнал
+    const log = sheet_(LOG), n = log.getLastRow() - 1;
+    if (n > 0) {
+      const v = log.getRange(2, 1, n, LOG_HEAD.length).getValues();
+      const labels = new Set(Object.keys(LABELS).map(k => LABELS[k]));
+      const seen = new Map(); let noId = 0, badType = 0, badDate = 0, badOdo = 0;
+      v.forEach((r, i) => {
+        const id = String(r[L.id - 1]).trim();
+        if (!id) noId++; else if (seen.has(id)) dups.push(i + 2); else seen.set(id, i + 2);
+        if (!labels.has(String(r[L.type - 1]))) badType++;
+        if (!(r[L.ts - 1] instanceof Date)) badDate++;
+        if (r[L.odo - 1] === '' || isNaN(Number(r[L.odo - 1]))) badOdo++;
+      });
+      log.getRange(2, 1, n, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+      log.getRange(2, 10, n, 1).setNumberFormat('dd.MM.yyyy HH:mm:ss');
+      log.getRange(2, L.pressed, n, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+      done.push('Журнал: записей ' + n + ', форматы дат восстановлены');
+      if (noId) found.push('Записей без ID: ' + noId + ' (скорее всего, добавлены вручную; приложение их не видит)');
+      if (badType) found.push('Записей с неизвестным событием: ' + badType + ' (проверьте колонку «Событие»)');
+      if (badDate) found.push('Записей без правильной даты: ' + badDate);
+      if (badOdo) found.push('Записей без одометра: ' + badOdo);
+    }
+
+    // Автомобили
+    const cars = sheet_(CARS), m = cars.getLastRow() - 1;
+    if (m > 0) {
+      const c = cars.getRange(2, 1, m, CAR_HEAD.length).getValues();
+      const codes = new Map(); let box = 0;
+      c.forEach((r, i) => {
+        const code = String(r[C.code - 1]).trim().toUpperCase();
+        if (!code) return;
+        if (codes.has(code)) found.push('Код ' + code + ' повторяется в строках ' + codes.get(code) + ' и ' + (i + 2) + ' — удалите код в одной из них и выполните «Создать коды и ссылки»');
+        else codes.set(code, i + 2);
+        const a = r[C.active - 1];
+        if (a !== true && a !== false) { cars.getRange(i + 2, C.active).insertCheckboxes().setValue(String(a).toLowerCase() !== 'нет'); box++; }
+      });
+      if (box) done.push('Галочки «Активен» восстановлены: ' + box);
+      const noCode = c.filter(r => String(r[C.plate - 1]).trim() && !String(r[C.code - 1]).trim()).length;
+      if (noCode) found.push('Машин без кода: ' + noCode + ' — выполните «Создать коды и ссылки»');
+    }
+  } finally { lock.releaseLock(); }
+
+  // Пересчёт состояния машин (одометр, смены) — по журналу
+  try {
+    const cars = sheet_(CARS), m = cars.getLastRow() - 1; let k = 0;
+    if (m > 0) cars.getRange(2, C.code, m, 1).getValues().forEach(r => {
+      const car = findCar_(r[0]); if (car) { writeCarState_(car, rebuildMeta_(car)); k++; }
+    });
+    if (k) done.push('Состояние машин пересчитано по журналу: ' + k);
+  } catch (e) { found.push('Пересчёт состояния: ' + e); }
+
+  // Ошибки за 7 дней
+  const err = ss.getSheetByName(ERRORS);
+  if (err && err.getLastRow() > 1) {
+    const week = Date.now() - 7 * 864e5;
+    const cnt = err.getRange(2, 1, err.getLastRow() - 1, 1).getValues().filter(r => r[0] instanceof Date && r[0].getTime() > week).length;
+    if (cnt) found.push('Ошибок сервера за 7 дней: ' + cnt + ' (лист «Ошибки»; при повторах отправьте «Отчёт для поддержки»)');
+  }
+
+  if (dups.length && ui.alert('Найдены повторы', 'В журнале ' + dups.length + ' повторных записей (тот же ID). Удалить повторы? ' +
+      'Первая запись каждого события останется.', ui.ButtonSet.YES_NO) === ui.Button.YES) {
+    const lk = LockService.getScriptLock(); lk.waitLock(30000);
+    try {
+      const log = sheet_(LOG);
+      dups.sort((a, b) => b - a).forEach(row => log.deleteRow(row));
+      done.push('Удалено повторов: ' + dups.length);
+    } finally { lk.releaseLock(); }
+  } else if (dups.length) found.push('Повторных записей: ' + dups.length + ' (не удалены)');
+
+  const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const html = '<div style="font:14px Arial,sans-serif;line-height:1.45">' +
+    '<p><b>' + (found.length ? 'Нужно внимание: ' + found.length : 'Таблица в порядке.') + '</b></p>' +
+    done.map(x => '<p style="margin:5px 0">✅ ' + esc(x) + '</p>').join('') +
+    found.map(x => '<p style="margin:5px 0">⚠️ ' + esc(x) + '</p>').join('') + '</div>';
+  ui.showModalDialog(HtmlService.createHtmlOutput(html).setWidth(560).setHeight(420), 'Проверка таблицы');
+}
+
+/* ===================== Отчёт для поддержки =====================
+   Только технические данные: версии, количества, расписания, последние ошибки. Без госномеров, имён, кодов и координат. */
+function supportReport_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), tz = Session.getScriptTimeZone(), fmt = d => Utilities.formatDate(d, tz, 'yyyy-MM-dd HH:mm');
+  const L1 = [];
+  L1.push('Kabina — отчёт для поддержки, ' + fmt(new Date()) + ' (' + tz + ')');
+  L1.push('Версия скрипта: ' + SCRIPT_VERSION + '; веб-приложение: ' + (webAppId_() ? 'задано' : 'НЕ задано') + '; ключ диспетчера: ' + (adminKey_(false) ? 'есть' : 'нет'));
+  let cells = 0;
+  ss.getSheets().forEach(sh => { cells += sh.getMaxRows() * sh.getMaxColumns(); });
+  L1.push('Листы: ' + ss.getSheets().map(sh => sh.getName() + ' (' + Math.max(0, sh.getLastRow() - 1) + ')').join(', ') + '; ячеек: ' + cells + ' из 10 000 000');
+  try {
+    const head = r => ss.getSheetByName(r).getRange(1, 1, 1, r === LOG ? LOG_HEAD.length : CAR_HEAD.length).getValues()[0].join('|');
+    L1.push('Заголовки журнала: ' + (head(LOG) === LOG_HEAD.join('|') ? 'как надо' : 'ИЗМЕНЕНЫ'));
+    L1.push('Заголовки автомобилей: ' + (head(CARS) === CAR_HEAD.join('|') ? 'как надо' : 'ИЗМЕНЕНЫ'));
+  } catch (e) { L1.push('Заголовки: ошибка проверки ' + e); }
+  try {
+    const cars = sheet_(CARS), m = cars.getLastRow() - 1;
+    const c = m > 0 ? cars.getRange(2, 1, m, CAR_HEAD.length).getValues().filter(r => String(r[C.plate - 1]).trim()) : [];
+    const act = c.filter(r => r[C.active - 1] === true).length;
+    L1.push('Машин: ' + c.length + ' (активных ' + act + ', без кода ' + c.filter(r => !String(r[C.code - 1]).trim()).length + ')');
+    const log = sheet_(LOG), n = log.getLastRow();
+    if (n > 1) {
+      const ts = log.getRange(n, 10).getValue();
+      L1.push('Записей журнала: ' + (n - 1) + '; последняя получена: ' + (ts instanceof Date ? fmt(ts) : '—'));
+    } else L1.push('Записей журнала: 0');
+  } catch (e) { L1.push('Данные: ошибка чтения ' + e); }
+  const trg = ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction());
+  L1.push('Расписания: ' + (trg.length ? trg.join(', ') : 'нет'));
+  const err = ss.getSheetByName(ERRORS);
+  if (err && err.getLastRow() > 1) {
+    const k = Math.min(15, err.getLastRow() - 1);
+    L1.push('Последние ошибки (' + k + '):');
+    err.getRange(err.getLastRow() - k + 1, 1, k, ERR_HEAD.length).getValues().forEach(r =>
+      L1.push('  ' + (r[0] instanceof Date ? fmt(r[0]) : r[0]) + ' · ' + r[1] + ' · ' + String(r[2]).slice(0, 200) + ' · v' + r[3]));
+  } else L1.push('Ошибок нет');
+  return L1.join('\n');
+}
+
+function supportMenu() {
+  const t = supportReport_().replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const html = '<div style="font:14px Arial,sans-serif">Скопируйте текст и отправьте в поддержку Kabina. ' +
+    'В отчёте нет госномеров, имён, кодов и координат.<br><br>' +
+    '<textarea style="width:100%;height:300px;font:12px monospace" readonly onclick="this.select()">' + t + '</textarea></div>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(640).setHeight(420), 'Отчёт для поддержки');
 }

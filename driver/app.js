@@ -5,7 +5,7 @@
      (...?code=XXXX&s=ID — ID из адреса https://script.google.com/macros/s/ID/exec), без неё — из config.js.
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
-const APP_VERSION = '22 (04.12.2026)';
+const APP_VERSION = '23 (04.12.2026)';
 /* ---------- адрес сервера компании ---------- */
 const API_KEY = 'ds-api';
 const scriptUrl = id => /^[\w-]{20,200}$/.test(id || '') ? `https://script.google.com/macros/s/${id}/exec` : '';
@@ -74,12 +74,33 @@ async function api(action, data = {}) {
     try { j = JSON.parse(txt); } catch {
       // Apps Script вернул не JSON: страницу ошибки скрипта или входа в Google — показываем её текст
       const plain = txt.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ').trim();
-      throw new Error(`HTTP ${r.status}: ${plain.slice(0, 200) || 'empty response'}`);
+      const e = new Error(`HTTP ${r.status}: ${plain.slice(0, 200) || 'empty response'}`);
+      e.transient = r.status >= 500 || r.status === 429 || /too many|lock|timed? ?out|занят/i.test(plain);
+      throw e;
     }
     if (j.v) scriptVer = j.v;
-    if (!j.ok) { const e = new Error(j.message || j.error || 'Server error'); e.code = j.error; throw e; }
+    if (!j.ok) {
+      const e = new Error(j.message || j.error || 'Server error'); e.code = j.error;
+      e.transient = j.error === 'busy' || /too many|lock|занят/i.test(e.message);
+      throw e;
+    }
     return j;
+  } catch (e) {
+    if (e.name === 'AbortError') e.transient = true; // тайм-аут: сервер не ответил вовремя
+    throw e;
   } finally { clearTimeout(tm); }
+}
+// временная ошибка (сервер занят, тайм-аут, 5xx) — повторяем с нарастающей паузой: ~2 с, 5 с, 12 с
+const RETRY_DELAYS = [2000, 5000, 12000];
+const jitter = ms => Math.round(ms * (0.8 + Math.random() * 0.4));
+async function apiRetry(action, data) {
+  for (let i = 0; ; i++) {
+    try { return await api(action, data); }
+    catch (e) {
+      if (!e.transient || i >= RETRY_DELAYS.length || !navigator.onLine) throw e;
+      await new Promise(r => setTimeout(r, jitter(RETRY_DELAYS[i])));
+    }
+  }
 }
 
 /* ---------- локальная очередь (IndexedDB) ---------- */
@@ -443,6 +464,7 @@ $('evForm').addEventListener('submit', async ev => {
 /* ---------- отправка в таблицу ---------- */
 let syncing = null;
 let lastSyncErr = '';   // текст последней ошибки сервера — показываем по кнопке облака и в аккаунте
+let failStreak = 0, nextTry = 0; // фоновые повторы после неудачи: 30 с · 2^n, не реже раза в 15 мин
 function sync() {
   if (!account) return Promise.resolve(false);
   if (syncing) return syncing.then(() => sync()); // дождаться текущей отправки, затем дослать новое
@@ -458,7 +480,7 @@ function sync() {
           if (batch.length && size + s > 3e6) break;
           batch.push(e); size += s;
         }
-        const j = await api('events', {
+        const j = await apiRetry('events', {
           code: account.code,
           events: batch.map(({ synced, code, photoCount, place, rowSaved, ...e }) => e),
         });
@@ -478,6 +500,7 @@ function sync() {
         if (!saved.size || photoFail) break;          // фото не прошли — не крутимся, повторим при следующей отправке
       }
       await pruneSynced();
+      failStreak = 0; nextTry = 0;
       lastSyncErr = photoFail ? t('photosWait', { m: photoFail }) : '';
       return pending().length === 0;
     } catch (e) {
@@ -485,6 +508,7 @@ function sync() {
         unbind(t('revoked'));
         return 'revoked';
       }
+      nextTry = Date.now() + jitter(Math.min(30000 * 2 ** failStreak, 900000)); failStreak++;
       lastSyncErr = navigator.onLine ? t('serverErr', { m: String(e.message || e) }) : '';
       return false;
     } finally { syncing = null; render(); }
@@ -509,7 +533,7 @@ $('cloudBtn').addEventListener('click', async () => {
 window.addEventListener('online', () => sync());
 window.addEventListener('offline', render);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-setInterval(() => { if (pending().length) sync(); }, 60000);
+setInterval(() => { if (pending().length && Date.now() >= nextTry) sync(); }, 15000);
 setInterval(() => { if (!document.hidden) render(); }, 30000); // подсказки по времени смены
 
 // при открытии подтягиваем состояние из таблицы (например, если смену начинали на другом телефоне)
