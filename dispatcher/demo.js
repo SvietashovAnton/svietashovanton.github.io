@@ -88,7 +88,7 @@
         cars.push({ plate, driver, active: true, lastOdo: lastEv ? lastEv.o : null, lastTs: lastEv ? lastEv.t : null,
           shift: last && last.e === 'start' ? { ts: last.t, odometer: last.o } : null,
           // расходы машины, как из листа «Расходы машин»: у одной норма расхода не задана — дизель по заправкам
-          cost: Object.assign({ fix: 3200 + ci * 150, pay: 110, dp: 1.55, ap: 0.6, dn: 29 + ci % 3, an: 5, ax: 5, wt: 40, eu: '6', co2: 1, cur: 'EUR' }, ci === 2 ? { dn: undefined } : {}) });
+          cost: Object.assign({ fix: 3200 + ci * 150, pay: 110, dp: 1.55, ap: 0.6, dn: 29 + ci % 3, an: 5, ax: 5, wt: 40, eu: '6', co2: 1, cur: 'EUR', home: ci % 2 ? 'PL' : undefined }, ci === 2 ? { dn: undefined } : {}) });
       }
     });
     // для языков кроме русского и украинского — латинские названия городов и имена
@@ -101,5 +101,29 @@
     return { cars, events };
   }
   const LATIN = {"Варшава, Польша": "Warszawa, Poland", "Лодзь, Польша": "Łódź, Poland", "Краков, Польша": "Kraków, Poland", "Вроцлав, Польша": "Wrocław, Poland", "Познань, Польша": "Poznań, Poland", "Гданьск, Польша": "Gdańsk, Poland", "Катовице, Польша": "Katowice, Poland", "Жешув, Польша": "Rzeszów, Poland", "Щецин, Польша": "Szczecin, Poland", "Берлин, Германия": "Berlin, Germany", "Гамбург, Германия": "Hamburg, Germany", "Мюнхен, Германия": "München, Germany", "Франкфурт-на-Майне, Германия": "Frankfurt am Main, Germany", "Кёльн, Германия": "Köln, Germany", "Лейпциг, Германия": "Leipzig, Germany", "Нюрнберг, Германия": "Nürnberg, Germany", "Дрезден, Германия": "Dresden, Germany", "Ганновер, Германия": "Hannover, Germany", "Прага, Чехия": "Praha, Czechia", "Брно, Чехия": "Brno, Czechia", "Острава, Чехия": "Ostrava, Czechia", "Братислава, Словакия": "Bratislava, Slovakia", "Кошице, Словакия": "Košice, Slovakia", "Жилина, Словакия": "Žilina, Slovakia", "Вена, Австрия": "Wien, Austria", "Линц, Австрия": "Linz, Austria", "Будапешт, Венгрия": "Budapest, Hungary", "Дьёр, Венгрия": "Győr, Hungary", "Роттердам, Нидерланды": "Rotterdam, Netherlands", "Антверпен, Бельгия": "Antwerpen, Belgium", "Иван Петренко": "Ivan Petrenko", "Олег Коваль": "Oleh Koval", "Сергей Мельник": "Serhii Melnyk", "Андрей Лысенко": "Andrii Lysenko", "Николай Данилюк": "Mykola Danyliuk", "Виктор Савчук": "Viktor Savchuk"};
-  window.DEMO = { build };
+  // демо-маршруты, как из листа «Маршруты»: страна — по ближайшему городу вдоль прямой, платные ≈ 85 %
+  const ISO = { 'Польша': 'PL', 'Германия': 'DE', 'Чехия': 'CZ', 'Словакия': 'SK', 'Австрия': 'AT', 'Венгрия': 'HU', 'Нидерланды': 'NL', 'Бельгия': 'BE' };
+  function routes(events) {
+    const by = {}, out = [];
+    events.filter(e => e.la != null).forEach(e => { (by[e.p] = by[e.p] || []).push(e); });
+    Object.values(by).forEach(list => {
+      list.sort((a, b) => a.t < b.t ? -1 : 1);
+      for (let i = 1; i < list.length; i++) {
+        const a = list[i - 1], b = list[i];
+        if (Math.abs(a.la - b.la) < 1e-4 && Math.abs(a.lo - b.lo) < 1e-4) continue;
+        const air = hav(['', a.la, a.lo], ['', b.la, b.lo]), total = b.o - a.o > air ? b.o - a.o : air * 1.2, c = {};
+        for (let k = 0; k < 10; k++) {
+          const f = (k + 0.5) / 10, p = ['', a.la + (b.la - a.la) * f, a.lo + (b.lo - a.lo) * f];
+          const iso = ISO[CITIES.reduce((x, y) => hav(p, y) < hav(p, x) ? y : x)[0].split(', ')[1]] || '?';
+          const o = c[iso] = c[iso] || { k: 0, t: 0, m: 0, f: 0 };
+          o.k += total / 10; o.t += total / 10 * 0.85; o.m += total / 10 * 0.95;
+        }
+        Object.values(c).forEach(o => { o.k = Math.round(o.k); o.t = Math.round(o.t); o.m = Math.round(o.m); });
+        const at = (la, lo) => ISO[CITIES.reduce((x, y) => hav(['', la, lo], y) < hav(['', la, lo], x) ? y : x)[0].split(', ')[1]] || '';
+        out.push({ a: a.i, b: b.i, km: Math.round(total), c, s: at(a.la, a.lo), e: at(b.la, b.lo) });
+      }
+    });
+    return out;
+  }
+  window.DEMO = { build, routes };
 })();

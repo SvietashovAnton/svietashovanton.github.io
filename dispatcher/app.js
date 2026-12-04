@@ -11,7 +11,7 @@ let API = (() => {
   try { return localStorage.getItem(API_LS) || (window.APP_CONFIG || {}).api; } catch { return (window.APP_CONFIG || {}).api; }
 })();
 // версия скрипта таблицы, с которой работают приложения; старее — показываем «Обновите скрипт»
-const SCRIPT_MIN = 24;
+const SCRIPT_MIN = 26;
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
 const TYPES = {
@@ -28,6 +28,7 @@ const S = {
   sel: ALL, preset: 'week', from: null, to: null,   // период [from, to)
   tab: 'summary', gran: 'day', logTypes: new Set(Object.keys(TYPES)), logQuery: '',
   sort: {}, loading: false, updated: null, err: '',
+  routes: new Map(), rEnd: new Map(), rStart: new Map(), routeInfo: null, rounds: [],     // маршруты плеч «idA|idB» → { km, c: { DE: { k, t, m, f } } } (скрипт v26+)
   quietH: 4,                              // тревога «нет отметок дольше N ч» на смене (0 — не следить)
 };
 
@@ -72,7 +73,7 @@ async function api(action, data = {}) {
       const plain = txt.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       throw new Error(`HTTP ${r.status}: ${plain.slice(0, 200) || L('emptyResp')}`);
     }
-    showScriptVersion(j.v);
+    showScriptVersion(j.v); S.scriptV = Number(j.v) || 0;
     if (!j.ok) {
       const e = new Error(j.error === 'bad_action' ? L('errBadAction') : (j.message || j.error));
       e.code = j.error; throw e;
@@ -107,19 +108,125 @@ async function load(force) {
       cars = demoData.cars; events = demoData.events.filter(e => { const x = new Date(e.t); return x >= f && x <= t; });
     } else {
       const j = await api('log', { from: f.toISOString(), to: t.toISOString() });
-      cars = j.cars; events = j.events;
+      cars = j.cars; events = j.events; S.tollOwn = j.tollOwn || []; S.rounds = j.rounds || [];
       if (j.lim) S.lic = scriptLicense(j.lim);           // скрипт v24+: сам проверил ключ и урезал данные
       else {                                             // скрипт старше v24 лицензию не проверяет — 2 машины до обновления
         S.lic = LIC_PUBKEY ? { mode: 'old', max: LIC_FREE_CARS } : { mode: 'off', max: Infinity };
         ({ cars, events } = applyLicense(cars, events, S.lic));
       }
     }
+    await loadTolls();
     ingest(cars, events); S.range = [f, t]; S.updated = new Date();
+    if (S.demo) setRoutes(DEMO.routes(demoData.events), { pending: 0 });
+    else if ((S.scriptV || 0) >= 26) loadRoutes(f, t, 0);
   } catch (e) {
     S.err = e.message;
     if (e.code === 'bad_key') { localStorage.removeItem(KEY_LS); return showLogin(L('badKey', { m: e.message })); }
   } finally { S.loading = false; }
   render();
+}
+
+/* ---------- Дорожные сборы ----------
+   Общая таблица ставок Kabina — tolls.json (обновляется раз в год), свои ставки компании — лист «Ставки Maut» (tollOwn).
+   Км берём из маршрутов между отметками и подгоняем под одометр каждого плеча. */
+let TOLLS = null;
+async function loadTolls() {
+  if (TOLLS) return;
+  try { const r = await fetch('tolls.json', { cache: 'no-cache' }); TOLLS = await r.json(); } catch { TOLLS = { countries: {}, euro_factor: {} }; }
+}
+/** Ставка в стране для машины на дату: { r — за км, b — какие км, day — за день, st — verified|approx|own|none|vignette|unknown } */
+function tollRate(cc, cost, date) {
+  const wt = cost.wt || 40, ax = Math.min(5, Math.max(2, Math.round(cost.ax || 5)));
+  const own = (S.tollOwn || []).find(o => o.cc === cc && (o.t1 == null || wt >= o.t1) && (o.t2 == null || wt < o.t2) && (o.ax == null || Math.min(5, o.ax) === ax));
+  const c = TOLLS && TOLLS.countries[cc];
+  if (own) return { r: own.r || 0, day: own.day, b: own.b || (c && c.basis) || 'toll', st: 'own' };
+  if (!c) return { r: 0, st: 'unknown' };
+  if (c.status === 'none' || c.status === 'vignette' || (c.min_t && wt < c.min_t)) return { r: 0, st: c.min_t && wt < c.min_t ? 'none' : c.status };
+  const band = c.rates.find(x => x.t == null || wt < x.t) || c.rates[c.rates.length - 1];
+  let r = band.ax ? (band.ax[ax] ?? band.ax['5']) : band.r;
+  const eu = parseInt(cost.eu, 10);
+  if (eu && eu < 6) r *= (TOLLS.euro_factor || {})[Math.max(3, eu)] || 1;
+  const d = dkey(date);
+  (c.periods || []).forEach(p => { if (d >= p.from && d <= p.to) r *= p.factor; });
+  if (c.per_t) r *= wt;
+  return { r, b: c.basis || 'toll', st: c.status };
+}
+const BASIS_KM = { toll: o => o.t, main: o => Math.max(o.m || 0, o.t || 0), all: o => o.k };
+/** Дорожные сборы машины за [from, to): по парам соседних отметок с GPS, начатым в периоде. */
+function tollOf(g, from, to) {
+  const c = g.car.cost || {}, pts = g.events.filter(e => e.lat != null && e.lon != null);
+  const res = { sum: 0, by: {}, missing: 0, approx: false, unknown: new Set(), vdays: new Set(), any: false };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (a.ts < from || a.ts >= to || sameSpot(a, b)) continue;
+    const rt = S.routes.get(a.id + '|' + b.id);
+    if (!rt || !rt.c) { res.missing++; continue; }
+    res.any = true;
+    const odo = b.odo - a.odo, f = rt.km > 0 && odo > 0 && odo / rt.km > 0.7 && odo / rt.km < 1.6 ? odo / rt.km : 1;
+    for (const cc in rt.c) {
+      const q = tollRate(cc, c, a.ts);
+      if (q.st === 'unknown' && rt.c[cc].k > 1) res.unknown.add(cc);
+      if (q.day != null || q.st === 'vignette') { res.vdays.add(cc + '|' + dkey(a.ts)); if (q.day != null) continue; }
+      if (!q.r) continue;
+      const v = (BASIS_KM[q.b] || BASIS_KM.toll)(rt.c[cc]) * f * q.r;
+      if (q.st === 'approx') res.approx = true;
+      res.by[cc] = (res.by[cc] || 0) + v; res.sum += v;
+    }
+  }
+  // виньетки: сумма за каждый день в стране (если компания её задала)
+  res.vdays.forEach(k => {
+    const [cc, d] = k.split('|'), q = tollRate(cc, c, new Date(d + 'T12:00'));
+    if (q.day) { res.by[cc] = (res.by[cc] || 0) + q.day; res.sum += q.day; }
+    else res.unknown.add(cc);
+  });
+  return res;
+}
+
+/* Маршруты между отметками считает скрипт таблицы (openrouteservice), понемногу за запрос — досчитываем повторными запросами. */
+function setRoutes(list, info) {
+  list.forEach(r => { S.routes.set(r.a + '|' + r.b, r); if (r.e) S.rEnd.set(r.b, r.e); if (r.s) S.rStart.set(r.a, r.s); });
+  S.routeInfo = info;
+}
+let routesTimer = null;
+async function loadRoutes(f, t, n) {
+  clearTimeout(routesTimer);
+  try {
+    const j = await api('routes', { from: f.toISOString(), to: t.toISOString() });
+    setRoutes(j.routes || [], { pending: j.pending || 0, noKey: !!j.noKey });
+    if (j.pending > 0 && !j.noKey && n < 6) routesTimer = setTimeout(() => loadRoutes(f, t, n + 1), 20000);
+  } catch (e) { S.routeInfo = { err: e.message }; }
+  if (S.tab === 'legs' || S.tab === 'cost') render();
+}
+const sameSpot = (a, b) => Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lon - b.lon) < 1e-4;
+/** Км плеча по странам: сумма маршрутов между соседними отметками с GPS от начала до конца плеча. */
+function legRoute(g, a, b) {
+  if (!a || !b) return null;
+  const pts = g.events.filter(e => e.lat != null && e.lon != null && e.ts >= a.ts && e.ts <= b.ts);
+  const res = { km: 0, c: {}, missing: 0, n: 0 };
+  for (let i = 1; i < pts.length; i++) {
+    if (sameSpot(pts[i - 1], pts[i])) continue;
+    const r = S.routes.get(pts[i - 1].id + '|' + pts[i].id);
+    res.n++;
+    if (!r || !r.c) { res.missing++; continue; }
+    res.km += r.km;
+    for (const k in r.c) { const o = res.c[k] = res.c[k] || { k: 0, t: 0, m: 0, f: 0 }; ['k', 't', 'm', 'f'].forEach(x => { o[x] += r.c[k][x] || 0; }); }
+  }
+  return res.n ? res : null;
+}
+const countriesTxt = (r, html) => {
+  if (!r) return html ? '<span class="muted">—</span>' : '';
+  const parts = Object.entries(r.c).sort((x, y) => y[1].k - x[1].k).map(([k, o]) => html
+    ? `<span class="nw"><b>${esc(k)}</b> ${nf(o.k)}${o.t >= 1 ? `<small class="inl">${L('tollShort')} ${nf(o.t)}</small>` : ''}</span>`
+    : `${k} ${Math.round(o.k)} (${L('tollShort')} ${Math.round(o.t)})`);
+  const miss = r.missing ? (html ? `<small class="muted">${L('routesPending', { n: r.missing })}</small>` : ` [${L('routesPending', { n: r.missing })}]`) : '';
+  return (html ? parts.join('<br>') : parts.join('; ')) + miss;
+};
+function routesHint() {
+  const i = S.routeInfo;
+  if (S.demo || !i) return (S.scriptV || 0) < 26 && !S.demo && S.updated ? `<p class="note">${L('routesOld')}</p>` : '';
+  if (i.err) return `<p class="note bad">⚠ ${esc(i.err)}</p>`;
+  if (i.noKey) return `<div class="hintbox">${L('routesNoKey')}</div>`;
+  return i.pending ? `<p class="note">${L('routesWait', { n: i.pending })}</p>` : '';
 }
 
 /* Лицензия: без ключа (или с просроченным) Kabina Dispo показывает первые машины в пределах лимита.
@@ -298,7 +405,7 @@ function render() {
   if (one) $('who').textContent += ' · ' + periodText();
   renderTiles(gs);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab));
-  ({ summary: viewSummary, shifts: viewShifts, legs: viewLegs, fuel: viewFuel, cost: viewCost, log: viewLog }[S.tab] || viewSummary)(gs);
+  ({ summary: viewSummary, shifts: viewShifts, legs: viewLegs, trips: viewTrips, fuel: viewFuel, cost: viewCost, log: viewLog }[S.tab] || viewSummary)(gs);
 }
 
 function isOnShift(c) {
@@ -542,12 +649,14 @@ function viewLegs(gs) {
     { k: 'km', h: L('colKmOdo'), num: 1, html: r => r.km < 0 ? `<span class="bad" title="${L('odoDecr')}">⚠ ${nf(r.km)}</span>` : `<b>${km(r.km)}</b>${r.open ? `<small>${L('asOfNow')}</small>` : ''}`, s: r => r.km, csv: r => Math.round(r.km) },
     { k: 'air', h: L('colAir'), num: 1, html: r => r.air == null ? '—' : km(r.air) + (r.air > 20 && r.km > 0 ? `<small>×${nf(r.km / r.air, 2)}</small>` : ''), s: r => r.air || 0, csv: r => r.air == null ? '' : Math.round(r.air) },
     { k: 'ms', h: L('colTime'), num: 1, html: r => r.ms == null ? '—' : dur(r.ms), s: r => r.ms || 0 },
+    { k: 'ctr', h: L('colCountries'), nw: 1, html: r => countriesTxt(r.route, true), s: r => r.route ? r.route.km : 0, csv: r => countriesTxt(r.route, false) },
   ];
+  rows.forEach(l => { l.route = legRoute(S.byPlate.get(l.plate), l.a, l.b); });
   $('view').innerHTML =
     `<div class="tiles"><div class="tile"><span><i style="background:var(--s-loaded)"></i>${L('loadedMileage')}</span><b>${km(t.loaded)}</b><small>${L('legsN', { n: t.nl })} · ${L('avg', { k: t.nl ? km(t.loaded / t.nl) : '—' })}</small></div>` +
     `<div class="tile"><span><i style="background:var(--s-empty)"></i>${L('emptyMileage')}</span><b>${km(t.empty)}</b><small>${L('legsN', { n: t.ne })} · ${L('avg', { k: t.ne ? km(t.empty / t.ne) : '—' })}</small></div>` +
     `<div class="tile"><span>${L('shareLoaded')}</span><b>${pct(t.loaded, t.loaded + t.empty) ?? '—'}%</b><small>${L('emptyPct', { p: pct(t.empty, t.loaded + t.empty) ?? '—' })}</small></div></div>` +
-    `<div class="bar"><h2>${L('legsFor', { p: periodText() })}</h2>${csvBtn('legs')}</div>` +
+    `<div class="bar"><h2>${L('legsFor', { p: periodText() })}</h2>${csvBtn('legs')}</div>` + routesHint() +
     table('legs', cols, rows, { name: L('tblLegs'), sort: { k: 'a', asc: false } }) +
     `<p class="note">${L('noteLegs')}</p>`;
 }
@@ -601,10 +710,12 @@ function costOf(g, from, to) {
   r.pay = has('pay') ? c.pay * r.work : null;
   r.diesel = has('dp') ? r.dL * c.dp : null;
   r.adblue = has('ap') ? r.aL * c.ap : null;
+  r.tollR = tollOf(g, from, to);
+  r.toll = r.tollR.any ? r.tollR.sum : null;
   r.factDiesel = has('dp') ? r.factD * c.dp : null;     // свой подсчёт по заправкам — показываем в скобках
   r.factAdblue = has('ap') ? r.factA * c.ap : null;
   [['fixed', 'cFix'], ['pay', 'cPay'], ['diesel', 'cDiesel'], ['adblue', 'cAdblue']].forEach(([k, n]) => { if (r[k] == null) r.missing.push(L(n)); });
-  r.total = ['fixed', 'pay', 'diesel', 'adblue'].reduce((t, k) => t + (r[k] || 0), 0);
+  r.total = ['fixed', 'pay', 'diesel', 'adblue', 'toll'].reduce((t, k) => t + (r[k] || 0), 0);
   r.perKm = r.km > 0 ? r.total / r.km : null;
   return r;
 }
@@ -616,11 +727,21 @@ const money = (n, cur) => {
 const moneyKm = (n, cur) => n == null ? '—' : (() => { try { return new Intl.NumberFormat(LOC(), { style: 'currency', currency: cur || 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n); } catch { return nf(n, 2) + ' ' + esc(cur || ''); } })();
 function sumCost(rows) {
   const curs = new Set(rows.map(r => r.cur)), t = { cur: rows[0] ? rows[0].cur : 'EUR', mixed: curs.size > 1, km: 0, total: 0 };
-  ['fixed', 'pay', 'diesel', 'adblue', 'factDiesel', 'factAdblue'].forEach(k => { t[k] = rows.some(r => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null; });
+  ['fixed', 'pay', 'diesel', 'adblue', 'toll', 'factDiesel', 'factAdblue'].forEach(k => { t[k] = rows.some(r => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null; });
   t.dL = 0; t.factD = 0; t.dNorm = rows.some(r => r.dNorm); t.aNorm = rows.some(r => r.aNorm);
   rows.forEach(r => { t.km += r.km; t.total += r.total; t.dL += r.dL; t.factD += r.factD; });
+  t.tollApprox = rows.some(r => r.tollR.approx); t.tollMissing = rows.reduce((a, r) => a + r.tollR.missing, 0);
   t.perKm = t.km > 0 ? t.total / t.km : null;
   return t;
+}
+function tollCell(t, cur, brief) {
+  if (!t.any && !t.missing) return '<span class="muted">—</span>';
+  const parts = Object.entries(t.by).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${money(v, cur)}`);
+  if (parts.length > 3) parts.splice(3, parts.length, '…');
+  return `${t.any ? (t.approx ? '≈ ' : '') + money(t.sum, cur) : '—'}` +
+    (parts.length && !brief ? `<small>${parts.join(' · ')}</small>` : '') +
+    (t.missing ? `<small class="muted">${L('routesPending', { n: t.missing })}</small>` : '') +
+    (t.unknown.size ? `<small class="warn">${L('tollNoRate', { c: [...t.unknown].join(', ') })}</small>` : '');
 }
 function viewCost(gs) {
   const anySet = gs.some(g => g.car.cost);
@@ -654,19 +775,147 @@ function viewCost(gs) {
     { k: 'dl', h: L('tDiesel') + ', ' + L('u_l'), num: 1, html: r => r.dL || r.factD ? lsub(r.dL, r.dNorm, r.factD) : '—', s: r => r.dL, csv: r => Math.round(r.dL) },
     { k: 'ds', h: L('cDiesel'), num: 1, html: r => msub(r.diesel, r.dNorm, r.factDiesel, cur(r)), s: r => r.diesel || 0, csv: r => r.diesel == null ? '' : Math.round(r.diesel) },
     { k: 'ab', h: L('cAdblue'), num: 1, html: r => msub(r.adblue, r.aNorm, r.factAdblue, cur(r)), s: r => r.adblue || 0, csv: r => r.adblue == null ? '' : Math.round(r.adblue) },
+    { k: 'mt', h: L('cToll'), num: 1, html: r => tollCell(r.tollR, cur(r), !one), s: r => r.toll || 0, csv: r => r.toll == null ? '' : Math.round(r.toll) },
     { k: 'tot', h: L('cTotal'), num: 1, html: r => `<b>${money(r.total, cur(r))}</b>${r.missing.length && r.set ? `<small class="warn">${L('costMissing', { m: r.missing.join(', ') })}</small>` : ''}`, s: r => r.total, csv: r => Math.round(r.total) },
     { k: 'pk', h: L('cPerKm'), num: 1, html: r => moneyKm(r.perKm, cur(r)), s: r => r.perKm || 0, csv: r => r.perKm == null ? '' : r.perKm.toFixed(2) },
   ];
   const tm = n => T.mixed ? '—' : money(n, T.cur);
   const tmf = (n, norm, f) => T.mixed ? '—' : msub(n, norm, f, T.cur);
-  const foot = [L('total'), km(T.km), '', tm(T.fixed), tm(T.pay), T.dL || T.factD ? lsub(T.dL, T.dNorm, T.factD) : '', tmf(T.diesel, T.dNorm, T.factDiesel), tmf(T.adblue, T.aNorm, T.factAdblue), `<b>${tm(T.total)}</b>`, T.mixed ? '—' : moneyKm(T.perKm, T.cur)];
+  const foot = [L('total'), km(T.km), '', tm(T.fixed), tm(T.pay), T.dL || T.factD ? lsub(T.dL, T.dNorm, T.factD) : '', tmf(T.diesel, T.dNorm, T.factDiesel), tmf(T.adblue, T.aNorm, T.factAdblue),
+    T.toll == null ? '—' : (T.tollApprox ? '≈ ' : '') + tm(T.toll), `<b>${tm(T.total)}</b>`, T.mixed ? '—' : moneyKm(T.perKm, T.cur)];
   html += `<div class="bar"><h2>${L('costFor', { p: periodText() })}</h2>` +
     (one ? `<div class="seg" id="gran"><button data-g="day" class="${S.gran === 'day' ? 'on' : ''}">${L('gDay')}</button><button data-g="week" class="${S.gran === 'week' ? 'on' : ''}">${L('gWeek')}</button><button data-g="month" class="${S.gran === 'month' ? 'on' : ''}">${L('gMonth')}</button></div>` : '') +
     `${csvBtn('cost')}</div>` +
     table('cost', cols, rows, { name: L('tblCost'), click: one ? null : r => selectCar(r.plate), sort: one ? null : { k: 'tot', asc: false }, foot }) +
-    `<p class="note">${L('noteCost')}</p>`;
+    routesHint() + `<p class="note">${L('noteCost')} ${L('noteToll', { d: TOLLS && TOLLS.updated ? TOLLS.updated.split('-').reverse().join('.') : '—' })}</p>`;
   $('view').innerHTML = html;
 }
+
+/* ---------- Рейсы и круги ----------
+   Рейс — от разгрузки до следующей разгрузки той же машины (пустой подгон + гружёный путь).
+   Круг — несколько рейсов подряд: вручную (диспетчер отметил рейсы, лист «Круги») или автоматически —
+   круг закрывается разгрузкой в стране, заданной у машины («Круг закрывается разгрузкой в стране»). */
+function tripsOf(g) {
+  const un = g.events.filter(e => e.type === 'unload'), trips = [];
+  for (let i = 1; i <= un.length; i++) {
+    const a = un[i - 1], b = un[i] || null, end = b ? b.ts : new Date(Math.min(Date.now(), S.range ? +S.range[1] : Date.now()));
+    const mid = g.events.filter(e => e.ts > a.ts && e.ts < end);
+    const loads = mid.filter(e => e.type === 'load');
+    const firstLoad = loads[0];
+    const kmTo = (b ? b.odo : g.lastOdo) - a.odo;
+    trips.push({ g, plate: g.car.plate, driver: a.driver, a, b, open: !b, loads, end,
+      km: Math.max(0, kmTo), empty: firstLoad ? Math.max(0, firstLoad.odo - a.odo) : Math.max(0, kmTo), ms: end - a.ts });
+  }
+  return trips;
+}
+/** Страна точки: из маршрута, который в неё пришёл (или из неё ушёл). */
+function countryAt(g, e) {
+  if (!e) return '';
+  return S.rEnd.get(e.id) || S.rStart.get(e.id) || '';
+}
+function costSpan(g, from, to, km) {
+  const c = g.car.cost || {}, has = k => typeof c[k] === 'number', r = { km, cur: c.cur || 'EUR' };
+  const ms = to - from;
+  r.fixed = has('fix') ? c.fix * 12 / 365 * ms / DAY : null;
+  // з/п: каждая смена — один день; смена, попавшая в рейс частично, делится по времени
+  let days = 0;
+  g.shifts.forEach(sh => { const s1 = +sh.start.ts, s2 = sh.end ? +sh.end.ts : (sh.open ? Date.now() : s1); if (s2 <= s1) return;
+    const ov = Math.min(s2, +to) - Math.max(s1, +from); if (ov > 0) days += ov / (s2 - s1); });
+  r.days = days;
+  r.pay = has('pay') ? c.pay * days : null;
+  const fu = g.events.filter(e => e.type === 'fuel' && e.ts >= from && e.ts < to);
+  r.factD = fu.reduce((a, e) => a + e.liters, 0); r.factA = fu.reduce((a, e) => a + e.adblue, 0);
+  r.dL = has('dn') ? km * c.dn / 100 : r.factD; r.aL = has('an') ? r.dL * c.an / 100 : r.factA;
+  r.fuel = has('dp') ? r.dL * c.dp + (has('ap') ? r.aL * c.ap : 0) : null;
+  r.tollR = tollOf(g, from, to); r.toll = r.tollR.any ? r.tollR.sum : null;
+  r.total = ['fixed', 'pay', 'fuel', 'toll'].reduce((t, k) => t + (r[k] || 0), 0);
+  r.perKm = km > 0 ? r.total / km : null;
+  return r;
+}
+function tripRows(gs) {
+  const rows = [];
+  gs.forEach(g => {
+    const trips = tripsOf(g), manual = (S.rounds || []).filter(x => x.p === g.car.plate), home = (g.car.cost || {}).home;
+    let i = 0;
+    while (i < trips.length) {
+      const t = trips[i];
+      const m = manual.find(x => x.a === t.a.id);
+      let j = -1, how = '';
+      if (m) { j = trips.findIndex(x => x.b && x.b.id === m.b); how = 'manual'; }
+      if (j < i && home && !t.open && countryAt(g, t.b) !== home) {          // авто-круг до разгрузки в домашней стране
+        for (let k = i; k < trips.length && !trips[k].open; k++) if (countryAt(g, trips[k].b) === home) { j = k; how = 'home'; break; }
+      }
+      const part = j > i ? trips.slice(i, j + 1) : [t];
+      const first = part[0], last = part[part.length - 1];
+      const row = { g, plate: g.car.plate, driver: first.driver, trips: part, a: first.a, b: last.b, open: last.open, end: last.end, how: part.length > 1 ? how : '',
+        km: part.reduce((s, x) => s + x.km, 0), empty: part.reduce((s, x) => s + x.empty, 0), ms: last.end - first.a.ts, key: g.car.plate + '|' + first.a.id };
+      row.cost = costSpan(g, first.a.ts, last.end, row.km);
+      if (inP(last.end) || (last.open && S.to > Date.now())) rows.push(row);
+      i += part.length;
+    }
+  });
+  return rows;
+}
+const placeOf = e => esc(e.place) || (e.lat != null ? `${e.lat.toFixed(2)}, ${e.lon.toFixed(2)}` : L('placeUnknown'));
+function tripRoute(r) {
+  const pts = [`<span class="ev"><i style="background:var(--unload)"></i>${placeOf(r.a)}</span> <small class="inl">${dt(r.a.ts)}</small>`];
+  r.trips.forEach(t => {
+    t.loads.forEach(l => pts.push(`<span class="ev"><i style="background:var(--load)"></i>${placeOf(l)}</span>`));
+    if (t.b) pts.push(`<span class="ev"><i style="background:var(--unload)"></i>${placeOf(t.b)}</span> <small class="inl">${dt(t.b.ts)}</small>`);
+  });
+  if (r.open) pts.push(`<span class="muted">${L('enRouteNow')}</span>`);
+  const tag = r.trips.length > 1 ? `<span class="tag round">${L('roundN', { n: r.trips.length })}${r.how === 'home' ? ' · ' + L('roundAuto') : ''}</span> ` +
+    (r.how === 'manual' ? `<button class="lnk" data-unround="${esc(r.key)}">${L('roundSplit')}</button>` : '') : '';
+  return `${tag}<div class="route">${pts.join(' → ')}</div>`;
+}
+function viewTrips(gs) {
+  S.tripSel = S.tripSel || new Set();
+  const rows = tripRows(gs), cur = r => r.cost.cur;
+  TRIPROWS = new Map(rows.map(r => [r.key, r]));
+  const T = rows.reduce((t, r) => { t.km += r.km; t.empty += r.empty; ['fixed', 'pay', 'fuel', 'toll', 'total'].forEach(k => { t[k] += r.cost[k] || 0; }); return t; },
+    { km: 0, empty: 0, fixed: 0, pay: 0, fuel: 0, toll: 0, total: 0 });
+  const cr = rows[0] ? cur(rows[0]) : 'EUR';
+  const cols = [
+    { k: 'sel', h: '', html: r => r.trips.length === 1 && !r.open ? `<input type="checkbox" data-trip="${esc(r.key)}"${S.tripSel.has(r.key) ? ' checked' : ''}>` : '', csv: () => '' },
+    ...carCol(),
+    { k: 'rt', h: L('colTrip'), html: tripRoute, s: r => +r.a.ts, csv: r => r.trips.map(t => `${t.a.place} → ${t.loads.map(l => l.place).join(' → ')} → ${t.b ? t.b.place : ''}`).join(' | ') },
+    { k: 'km', h: L('tMileage'), num: 1, html: r => `${km(r.km)}<small>${L('emptyKm', { k: nf(r.empty) })}</small>`, s: r => r.km, csv: r => Math.round(r.km) },
+    { k: 'ms', h: L('colTime'), num: 1, html: r => dur(r.ms), s: r => r.ms, csv: r => nf(r.ms / 3600e3, 1) },
+    { k: 'fx', h: L('cFix'), num: 1, html: r => money(r.cost.fixed, cur(r)), s: r => r.cost.fixed || 0, csv: r => Math.round(r.cost.fixed || 0) },
+    { k: 'pay', h: L('cPay'), num: 1, html: r => `${money(r.cost.pay, cur(r))}<small>${L('daysN', { n: nf(r.cost.days, 1) })}</small>`, s: r => r.cost.pay || 0, csv: r => Math.round(r.cost.pay || 0) },
+    { k: 'fu', h: L('cFuel'), num: 1, html: r => money(r.cost.fuel, cur(r)), s: r => r.cost.fuel || 0, csv: r => Math.round(r.cost.fuel || 0) },
+    { k: 'mt', h: L('cToll'), num: 1, html: r => tollCell(r.cost.tollR, cur(r), S.sel === ALL), s: r => r.cost.toll || 0, csv: r => Math.round(r.cost.toll || 0) },
+    { k: 'tot', h: L('cTotal'), num: 1, html: r => `<b>${money(r.cost.total, cur(r))}</b>`, s: r => r.cost.total, csv: r => Math.round(r.cost.total) },
+    { k: 'pk', h: L('cPerKm'), num: 1, html: r => moneyKm(r.cost.perKm, cur(r)), s: r => r.cost.perKm || 0, csv: r => r.cost.perKm == null ? '' : r.cost.perKm.toFixed(2) },
+  ];
+  const foot = ['', ...(S.sel === ALL ? [''] : []), L('tripsN', { n: rows.length }), km(T.km), '', money(T.fixed, cr), money(T.pay, cr), money(T.fuel, cr), money(T.toll, cr), `<b>${money(T.total, cr)}</b>`, moneyKm(T.km ? T.total / T.km : null, cr)];
+  $('view').innerHTML = `<div class="bar"><h2>${L('tripsFor', { p: periodText() })}</h2>` +
+    `<button class="btn pri" id="mergeTrips"${S.tripSel.size > 1 ? '' : ' disabled'}>${L('roundMerge')}</button>${csvBtn('trips')}</div>` + routesHint() +
+    table('trips', cols, rows, { name: L('tabTrips'), sort: { k: 'rt', asc: false }, foot, empty: L('noTrips') }) +
+    `<p class="note">${L('noteTrips')}</p>`;
+}
+let TRIPROWS = new Map();
+async function mergeTrips() {
+  const sel = [...S.tripSel].map(k => TRIPROWS.get(k)).filter(Boolean).sort((a, b) => a.a.ts - b.a.ts);
+  if (sel.length < 2) return;
+  const plate = sel[0].plate;
+  if (sel.some(r => r.plate !== plate)) { alertNote(L('roundOneCar')); return; }
+  const all = tripsOf(sel[0].g), i0 = all.findIndex(t => t.a.id === sel[0].a.id), i1 = all.findIndex(t => t.a.id === sel[sel.length - 1].a.id);
+  if (i1 - i0 + 1 !== sel.length) { alertNote(L('roundConsecutive')); return; }
+  S.tripSel.clear();
+  await saveRound('add', plate, sel[0].a.id, sel[sel.length - 1].b.id);
+}
+async function saveRound(op, plate, a, b) {
+  if (S.demo) {
+    S.rounds = (S.rounds || []).filter(x => !(x.p === plate && x.a === a && x.b === b));
+    if (op === 'add') S.rounds.push({ p: plate, a, b });
+  } else {
+    try { const j = await api('round', { op, plate, a, b }); S.rounds = j.rounds || []; }
+    catch (e) { alertNote(e.code === 'bad_action' ? L('routesOld') : e.message); return; }
+  }
+  render();
+}
+function alertNote(msg) { S.err = msg; renderTop(); setTimeout(() => { if (S.err === msg) { S.err = ''; renderTop(); } }, 6000); }
 
 /* ---------- Журнал: все записи ---------- */
 function viewLog(gs) {
@@ -725,6 +974,11 @@ function bind() {
     }
     const g = e.target.closest('#gran button'); if (g) { S.gran = g.dataset.g; savePrefs(); render(); return; }
     const c = e.target.closest('[data-csv]'); if (c) { csv(c.dataset.csv); return; }
+    if (e.target.id === 'mergeTrips') { mergeTrips(); return; }
+    const un = e.target.closest('[data-unround]');
+    if (un) { const r = TRIPROWS.get(un.dataset.unround); if (r) saveRound('del', r.plate, r.a.id, r.b.id); return; }
+    const cb = e.target.closest('input[data-trip]');
+    if (cb) { cb.checked ? S.tripSel.add(cb.dataset.trip) : S.tripSel.delete(cb.dataset.trip); const m = $('mergeTrips'); if (m) m.disabled = S.tripSel.size < 2; return; }
     const tr = e.target.closest('tr.click'); if (tr && !e.target.closest('a')) { const t = TABLES[tr.dataset.tb]; t.click(t.shown[+tr.dataset.i]); }
   });
   $('view').addEventListener('change', e => {

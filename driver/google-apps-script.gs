@@ -43,9 +43,13 @@
  * - Постоянные расходы в месяц (лизинг, страховка, стоянка…), зарплата водителя за день, цена дизеля и AdBlue,
  *   нормы расхода (пусто — считаем по заправкам), оси / масса / Euro / CO₂ — для дорожных сборов.
  * - Диспетчер получает эти данные только для машин, входящих в лицензию.
+ *
+ * МАРШРУТЫ (для дорожных сборов): меню «Ключ openrouteservice (маршруты)» — бесплатный ключ компании
+ * с https://openrouteservice.org/dev/#/signup. Между соседними отметками с GPS скрипт строит грузовой маршрут
+ * и запоминает км по странам и по платным дорогам в листе «Маршруты» (каждое плечо — один раз).
  */
 
-const SCRIPT_VERSION = 25;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
+const SCRIPT_VERSION = 26;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
 const APP_URL = 'https://svietashovanton.github.io/driver/';
 const SETUP_URL = 'https://svietashovanton.github.io/driver/setup.html';
 const CODE_URL = 'https://raw.githubusercontent.com/SvietashovAnton/svietashovanton.github.io/master/driver/google-apps-script.gs';
@@ -74,9 +78,16 @@ const PHOTO_TYPES = { fuel: true, unload: true, load: true };    // к каки�
 const COSTS = 'Расходы машин';
 const COST_HEAD = ['Госномер', 'Постоянные расходы в месяц', 'З/п водителя за день', 'Дизель, цена за л', 'AdBlue, цена за л',
                    'Норма дизеля, л/100 км', 'Норма AdBlue, % от дизеля', 'Оси', 'Полная масса, т', 'Класс Euro', 'Класс CO₂ (Германия)',
-                   'Валюта', 'Примечание'];
-const COST_KEYS = ['plate', 'fix', 'pay', 'dp', 'ap', 'dn', 'an', 'ax', 'wt', 'eu', 'co2', 'cur'];
+                   'Валюта', 'Примечание', 'Круг закрывается разгрузкой в стране (код, напр. PL)'];
+const COST_KEYS = ['plate', 'fix', 'pay', 'dp', 'ap', 'dn', 'an', 'ax', 'wt', 'eu', 'co2', 'cur', '', 'home'];
+// рейсы, объединённые диспетчером в круг вручную
+const ROUNDS = 'Круги';
+const ROUND_HEAD = ['Госномер', 'С разгрузки (ID записи)', 'По разгрузку (ID записи)', 'Объединил', 'Когда'];
 const COST_DEFAULT = 'По умолчанию';
+// свои ставки дорожных сборов компании — перекрывают общую таблицу Kabina (dispatcher/tolls.json)
+const TOLLS = 'Ставки Maut';
+const TOLL_HEAD = ['Страна (код, напр. DE)', 'Масса от, т', 'Масса до, т', 'Оси (пусто — любые)', 'Ставка за км', 'Сумма за день (виньетка)',
+                   'Какие км (платные / главные / все)', 'Примечание'];
 
 const LABELS = { start: 'Начало смены', end: 'Конец смены', load: 'Загрузка', unload: 'Разгрузка', fuel: 'Заправка' };
 
@@ -406,6 +417,7 @@ function admin_(req) {
   const lim = licenseState_(), cars = licensedCars_(fleet_(), lim);
   attachCosts_(cars);                    // расходы — только машинам из лицензии
   const info = { lic: lim.key, sid: SpreadsheetApp.getActiveSpreadsheet().getId(), lim: licensePublic_(lim) };
+  if (req.action === 'routes') return Object.assign(adminRoutes_(req, cars), info);
   if (req.action === 'fleet') return Object.assign({ ok: true, cars: cars, tz: Session.getScriptTimeZone() }, info);
   if (req.action === 'log') {
     const to = req.to ? new Date(req.to) : new Date();
@@ -414,8 +426,9 @@ function admin_(req) {
     if (to - from > 400 * 864e5) from = new Date(to.getTime() - 400 * 864e5);
     let events = adminLog_(from, to, req.plate ? String(req.plate) : '');
     if (lim.limited) { const keep = {}; cars.forEach(c => { keep[c.plate] = 1; }); events = events.filter(e => keep[e.p]); }
-    return Object.assign({ ok: true, cars: cars, events: events, tz: Session.getScriptTimeZone() }, info);
+    return Object.assign({ ok: true, cars: cars, events: events, tollOwn: tollOwn_(), rounds: rounds_(cars), tz: Session.getScriptTimeZone() }, info);
   }
+  if (req.action === 'round') return Object.assign(roundEdit_(req, cars), info);
   return { ok: false, error: 'bad_action' };
 }
 
@@ -476,7 +489,7 @@ function costSheet_() {
     sh.getRange(1, 1, 1, COST_HEAD.length).setValues([COST_HEAD]).setFontWeight('bold').setBackground('#e8eef9').setWrap(true);
     sh.setFrozenRows(1); sh.setColumnWidth(1, 120); sh.setColumnWidth(COST_HEAD.length, 320);
     sh.appendRow([COST_DEFAULT, '', '', '', '', '', 5, 5, 40, 6, 1, 'EUR',
-      'Действует на все машины. В строке машины заполняйте только то, что отличается. Пустая норма дизеля — расход по заправкам.']);
+      'Действует на все машины. В строке машины заполняйте только то, что отличается. Пустая норма дизеля — расход по заправкам.', '']);
     sh.getRange(2, 1, 1, COST_HEAD.length).setBackground('#f3f6fb');
     try { sh.getRange(1, 1, 1, COST_HEAD.length).protect().setDescription('Заголовки — не переименовывайте и не переставляйте').setWarningOnly(true); } catch (e) {}
   } else {
@@ -511,7 +524,8 @@ function attachCosts_(cars) {
     const p = String(r[0]).trim(); if (!p) return;
     const o = {};
     COST_KEYS.forEach((k, i) => {
-      if (!i) return;
+      if (!i || !k) return;
+      if (k === 'home') { const s = String(r[i]).trim().toUpperCase(); if (/^[A-Z]{2}$/.test(s)) o.home = s; return; }
       if (k === 'cur' || k === 'eu') { const s = String(r[i]).trim(); if (s) o[k] = s.slice(0, 8); }
       else { const x = costNum_(r[i]); if (x !== null) o[k] = x; }
     });
@@ -521,12 +535,249 @@ function attachCosts_(cars) {
   cars.forEach(c => { c.cost = Object.assign({}, def, rows[c.plate] || {}); });
 }
 
+function tollSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(TOLLS);
+  if (!sh) {
+    sh = ss.insertSheet(TOLLS);
+    sh.getRange(1, 1, 1, TOLL_HEAD.length).setValues([TOLL_HEAD]).setFontWeight('bold').setBackground('#e8eef9').setWrap(true);
+    sh.setFrozenRows(1); sh.setColumnWidth(TOLL_HEAD.length, 360);
+    sh.getRange(2, 1, 1, TOLL_HEAD.length).setValues([['', '', '', '', '', '', '',
+      'Пусто — действуют ставки Kabina. Пример строки: CZ | 12 | 50 | 5 | 0,22 | | платные — своя ставка для Чехии. Для виньетки: SE | | | | | 12 | — сумма за каждый день в стране.']]).setFontColor('#777777');
+  }
+  return sh;
+}
+
+/** Свои ставки компании (лист «Ставки Maut»). */
+function tollOwn_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TOLLS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const basis = v => { v = String(v).toLowerCase(); return /глав|main/.test(v) ? 'main' : /все|all/.test(v) ? 'all' : /плат|toll/.test(v) ? 'toll' : ''; };
+  return sh.getRange(2, 1, sh.getLastRow() - 1, TOLL_HEAD.length).getValues().map(r => ({
+    cc: String(r[0]).trim().toUpperCase().slice(0, 3), t1: costNum_(r[1]), t2: costNum_(r[2]), ax: costNum_(r[3]),
+    r: costNum_(r[4]), day: costNum_(r[5]), b: basis(r[6]),
+  })).filter(o => /^[A-Z]{2}$/.test(o.cc) && (o.r !== null || o.day !== null));
+}
+
+/** Ручные круги машин из лицензии: [{ p, a, b }] — с разгрузки a (не включая) по разгрузку b. */
+function rounds_(cars) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ROUNDS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const ok = {}; cars.forEach(c => { ok[c.plate] = 1; });
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues()
+    .map(r => ({ p: String(r[0]).trim(), a: String(r[1]).trim(), b: String(r[2]).trim() })).filter(o => ok[o.p] && o.a && o.b);
+}
+
+/** Диспетчер объединяет рейсы в круг (op add) или разъединяет (op del). Единственная запись из Kabina Dispo. */
+function roundEdit_(req, cars) {
+  const p = String(req.plate || '').trim(), a = String(req.a || '').trim(), b = String(req.b || '').trim();
+  if (!cars.some(c => c.plate === p) || !/^[\w.-]{1,80}$/.test(a) || !/^[\w.-]{1,80}$/.test(b)) return { ok: false, error: 'bad_request', message: 'Неверный круг' };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'busy', message: 'Таблица занята, попробуйте ещё раз' };
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sh = ss.getSheetByName(ROUNDS);
+    if (!sh) {
+      sh = ss.insertSheet(ROUNDS);
+      sh.getRange(1, 1, 1, ROUND_HEAD.length).setValues([ROUND_HEAD]).setFontWeight('bold').setBackground('#e8eef9');
+      sh.setFrozenRows(1);
+    }
+    const n = sh.getLastRow() - 1, v = n > 0 ? sh.getRange(2, 1, n, 3).getValues() : [];
+    if (req.op === 'del') {
+      for (let i = v.length - 1; i >= 0; i--) if (String(v[i][0]).trim() === p && String(v[i][1]) === a && String(v[i][2]) === b) sh.deleteRow(i + 2);
+    } else if (!v.some(r => String(r[0]).trim() === p && String(r[1]) === a && String(r[2]) === b)) {
+      sh.appendRow([p, a, b, String(req.by || 'Kabina Dispo').slice(0, 60), new Date()]);
+    }
+  } finally { lock.releaseLock(); }
+  return { ok: true, rounds: rounds_(cars) };
+}
+
 function costsMenu() {
+  tollSheet_();
   const r = costSheet_();
   SpreadsheetApp.getActiveSpreadsheet().setActiveSheet(r.sh);
   SpreadsheetApp.getUi().alert('Лист «' + COSTS + '»' + (r.added ? ': добавлено машин — ' + r.added + '.' : ' открыт.') +
     '\n\nЗаполните строку «' + COST_DEFAULT + '» (действует на все машины), а в строках машин — только то, что отличается. ' +
-    'Себестоимость видна в Kabina Dispo на вкладке «Себестоимость».');
+    'Себестоимость видна в Kabina Dispo на вкладке «Себестоимость».\n\nСтавки дорожных сборов Kabina обновляет сама; ' +
+    'свои ставки (договор, скидки, виньетки) можно задать на листе «' + TOLLS + '».');
+}
+
+/* ===================== Маршруты (openrouteservice) =====================
+   Плечо — две соседние по времени отметки одной машины с GPS. Для плеча строим грузовой маршрут (driving-hgv)
+   и делим его км по странам, а внутри страны — на платные дороги (tollways, по разметке OpenStreetMap),
+   главные дороги (waytype «State Road»: автомагистрали, федеральные и т. п.) и паромы. Результат — в листе «Маршруты». */
+const ROUTES = 'Маршруты';
+const ROUTE_HEAD = ['Откуда (ID записи)', 'Куда (ID записи)', 'Госномер', 'Время отправления', 'Км по маршруту', 'Км по странам', 'Рассчитано', 'Ошибка',
+                    'Страна отправления', 'Страна прибытия'];
+const ORS_URL = 'https://api.openrouteservice.org/v2/directions/driving-hgv/json';
+const ROUTES_PER_CALL = 25;          // за один запрос диспетчера (ограничение openrouteservice — 40 маршрутов в минуту)
+const ROUTE_MAX_KM = 2500;           // плечо по прямой длиннее — скорее всего ошибка GPS, не считаем
+// country_id openrouteservice → ISO 3166 (https://giscience.github.io/openrouteservice/technical-details/country-list)
+const ORS_COUNTRY = { 2: 'AL', 11: 'AT', 17: 'BE', 23: 'BA', 30: 'BG', 49: 'HR', 51: 'CY', 52: 'CZ', 53: 'DK', 63: 'EE', 69: 'FI',
+  70: 'FR', 74: 'DE', 75: 'DE', 78: 'GR', 88: 'HU', 94: 'IE', 97: 'IT', 110: 'LV', 116: 'LT', 117: 'LU', 118: 'MK', 124: 'MT',
+  129: 'MD', 132: 'ME', 141: 'NL', 148: 'NO', 159: 'PL', 160: 'PT', 162: 'RO', 175: 'RS', 179: 'SK', 180: 'SI', 187: 'ES',
+  192: 'SE', 193: 'CH', 200: 'NL', 206: 'TR', 211: 'UA', 213: 'GB' };
+
+function orsKey_() { return PropertiesService.getScriptProperties().getProperty('ORS_KEY') || ''; }
+
+function routesSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(ROUTES);
+  if (!sh) {
+    sh = ss.insertSheet(ROUTES);
+    sh.getRange(1, 1, 1, ROUTE_HEAD.length).setValues([ROUTE_HEAD]).setFontWeight('bold').setBackground('#e8eef9');
+    sh.setFrozenRows(1);
+    try { sh.protect().setDescription('Заполняется скриптом — маршруты для расчёта дорожных сборов').setWarningOnly(true); } catch (e) {}
+  }
+  return sh;
+}
+
+/** Кеш маршрутов: «idA|idB» → { km, c: { DE: { k, t, m, f } }, err }. */
+function routesCache_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ROUTES), res = {};
+  if (!sh || sh.getLastRow() < 2) return res;
+  sh.getRange(2, 1, sh.getLastRow() - 1, ROUTE_HEAD.length).getValues().forEach(r => {
+    const k = String(r[0]) + '|' + String(r[1]);
+    let c = null; try { c = r[5] ? JSON.parse(r[5]) : null; } catch (e) {}
+    res[k] = { km: Number(r[4]) || 0, c: c, err: String(r[7] || ''), s: String(r[8] || ''), e: String(r[9] || '') };
+  });
+  return res;
+}
+
+/** Плечи (соседние отметки с GPS) машин из списка за период. */
+function routeLegs_(from, to, plates) {
+  const ev = adminLog_(from, to, '').filter(e => plates[e.p] && e.la != null && e.lo != null);
+  const by = {};
+  ev.forEach(e => { (by[e.p] = by[e.p] || []).push(e); });
+  const legs = [];
+  Object.keys(by).forEach(p => {
+    const list = by[p].sort((a, b) => a.t < b.t ? -1 : a.t > b.t ? 1 : 0);
+    for (let i = 1; i < list.length; i++) {
+      const a = list[i - 1], b = list[i];
+      if (Math.abs(a.la - b.la) < 1e-4 && Math.abs(a.lo - b.lo) < 1e-4) continue;    // стоял на месте
+      legs.push({ a: a, b: b, p: p });
+    }
+  });
+  return legs;
+}
+
+/** Декодирование encoded polyline (точность 5) → [[lat, lon], …]. */
+function polyline_(str) {
+  const pts = []; let i = 0, lat = 0, lon = 0;
+  while (i < str.length) {
+    for (let k = 0; k < 2; k++) {
+      let shift = 0, res = 0, b;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 31) << shift; shift += 5; } while (b >= 32);
+      const d = (res & 1) ? ~(res >> 1) : (res >> 1);
+      if (k === 0) lat += d; else lon += d;
+    }
+    pts.push([lat / 1e5, lon / 1e5]);
+  }
+  return pts;
+}
+function distKm_(a, b) {
+  const R = 6371, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Ответ openrouteservice → км по странам: k — всего, t — платные, m — главные дороги, f — паром. */
+function routeSplit_(route) {
+  const pts = polyline_(route.geometry), n = pts.length - 1;
+  if (n < 1) return { km: 0, c: {} };
+  const seg = []; for (let i = 0; i < n; i++) seg.push(distKm_(pts[i], pts[i + 1]));
+  const fill = (ex, def) => { const a = new Array(n).fill(def); ((ex && ex.values) || []).forEach(v => { for (let i = v[0]; i < v[1] && i < n; i++) a[i] = v[2]; }); return a; };
+  const ex = route.extras || {}, cn = fill(ex.countryinfo, -1), tl = fill(ex.tollways, 0), wt = fill(ex.waytypes || ex.waytype, 0);
+  const total = route.summary && route.summary.distance ? route.summary.distance / 1000 : seg.reduce((a, b) => a + b, 0);
+  const sum = seg.reduce((a, b) => a + b, 0) || 1, scale = total / sum, c = {};
+  for (let i = 0; i < n; i++) {
+    const iso = ORS_COUNTRY[cn[i]] || (cn[i] >= 0 ? '#' + cn[i] : '?'), d = seg[i] * scale;
+    const o = c[iso] = c[iso] || { k: 0, t: 0, m: 0, f: 0 };
+    o.k += d; if (tl[i] === 1) o.t += d; if (wt[i] === 1) o.m += d; if (wt[i] === 9) o.f += d;
+  }
+  Object.keys(c).forEach(k => { ['k', 't', 'm', 'f'].forEach(x => { c[k][x] = Math.round(c[k][x] * 10) / 10; }); });
+  const iso = id => ORS_COUNTRY[id] || '';
+  return { km: Math.round(total * 10) / 10, c: c, s: iso(cn[0]), e: iso(cn[n - 1]) };
+}
+
+/** Посчитать маршруты, которых нет в кеше (не больше ROUTES_PER_CALL). Возвращает число ещё не посчитанных. */
+function computeRoutes_(legs, cache, limit) {
+  const key = orsKey_(); if (!key) return legs.filter(l => !cache[l.a.i + '|' + l.b.i]).length;
+  const todo = legs.filter(l => !cache[l.a.i + '|' + l.b.i] && distKm_([l.a.la, l.a.lo], [l.b.la, l.b.lo]) < ROUTE_MAX_KM);
+  const now = todo.slice(0, limit), rows = [];
+  for (let i = 0; i < now.length; i += 5) {
+    const part = now.slice(i, i + 5);
+    const resp = UrlFetchApp.fetchAll(part.map(l => ({
+      url: ORS_URL, method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: key, Accept: 'application/json' },
+      payload: JSON.stringify({ coordinates: [[l.a.lo, l.a.la], [l.b.lo, l.b.la]], extra_info: ['countryinfo', 'tollways', 'waytype'],
+        instructions: false, radiuses: [2000, 2000], options: { vehicle_type: 'hgv' } }),
+    })));
+    let stop = false;
+    resp.forEach((r, j) => {
+      const l = part[j], code = r.getResponseCode();
+      if (code === 429 || code === 403 || code === 401) { stop = true; return; }     // лимит или ключ — попробуем позже
+      let o = { km: 0, c: null, err: '' };
+      try {
+        const js = JSON.parse(r.getContentText());
+        if (code === 200 && js.routes && js.routes[0]) o = routeSplit_(js.routes[0]);
+        else o.err = String((js.error && (js.error.message || js.error)) || 'HTTP ' + code).slice(0, 200);
+      } catch (e) { o.err = 'HTTP ' + code; }
+      cache[l.a.i + '|' + l.b.i] = o;
+      rows.push([l.a.i, l.b.i, l.p, new Date(l.a.t), o.km, o.c ? JSON.stringify(o.c) : '', new Date(), o.err || '', o.s || '', o.e || '']);
+    });
+    if (stop) { if (resp.some(r => r.getResponseCode() === 401 || r.getResponseCode() === 403)) logError_('routes', 'openrouteservice: ключ не подошёл'); break; }
+  }
+  if (rows.length) {
+    const lock = LockService.getScriptLock();
+    if (lock.tryLock(20000)) {
+      try { const sh = routesSheet_(); sh.getRange(sh.getLastRow() + 1, 1, rows.length, ROUTE_HEAD.length).setValues(rows); }
+      finally { lock.releaseLock(); }
+    }
+  }
+  return legs.filter(l => !cache[l.a.i + '|' + l.b.i]).length;
+}
+
+/** Для диспетчера: маршруты плеч за период (только машины из лицензии), досчитывая недостающие. */
+function adminRoutes_(req, cars) {
+  const to = req.to ? new Date(req.to) : new Date();
+  let from = req.from ? new Date(req.from) : new Date(to.getTime() - 31 * 864e5);
+  if (isNaN(from) || isNaN(to)) return { ok: false, error: 'bad_request', message: 'Неверный период' };
+  if (to - from > 100 * 864e5) from = new Date(to.getTime() - 100 * 864e5);
+  const plates = {}; cars.forEach(c => { if (!req.plate || c.plate === String(req.plate)) plates[c.plate] = 1; });
+  const legs = routeLegs_(from, to, plates), cache = routesCache_();
+  const pending = computeRoutes_(legs, cache, ROUTES_PER_CALL);
+  const out = [];
+  legs.forEach(l => { const r = cache[l.a.i + '|' + l.b.i]; if (r) out.push({ a: l.a.i, b: l.b.i, km: r.km, c: r.c, s: r.s || undefined, e: r.e || undefined, err: r.err || undefined }); });
+  return { ok: true, routes: out, pending: pending, noKey: !orsKey_() };
+}
+
+/** Ночью: досчитать маршруты за последние 3 дня, чтобы диспетчеру не ждать. */
+function nightlyRoutes_() {
+  if (!orsKey_()) return;
+  const lim = licenseState_(), cars = licensedCars_(fleet_(), lim), plates = {};
+  cars.forEach(c => { plates[c.plate] = 1; });
+  const to = new Date(), legs = routeLegs_(new Date(to.getTime() - 3 * 864e5), to, plates);
+  computeRoutes_(legs, routesCache_(), 200);
+}
+
+function orsKeyMenu() {
+  const ui = SpreadsheetApp.getUi(), cur = orsKey_();
+  const r = ui.prompt('Ключ openrouteservice',
+    'Нужен для расчёта км по странам и платным дорогам (дорожные сборы).\n' +
+    '1. Зарегистрируйтесь бесплатно: https://openrouteservice.org/dev/#/signup\n' +
+    '2. В личном кабинете скопируйте ключ (Basic Key) и вставьте сюда.\n' +
+    'Бесплатно — около 2000 маршрутов в день, этого хватает на 100+ машин.\n\n' +
+    (cur ? 'Сейчас ключ задан (…' + cur.slice(-4) + '). Пустое поле — оставить как есть.' : 'Сейчас ключ не задан.'), ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const v = r.getResponseText().trim();
+  if (!v) return;
+  const t = UrlFetchApp.fetch(ORS_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { Authorization: v },
+    payload: JSON.stringify({ coordinates: [[13.7373, 51.0504], [14.4378, 50.0755]], extra_info: ['countryinfo'], instructions: false }) });
+  if (t.getResponseCode() !== 200) { ui.alert('Ключ не подошёл (ответ ' + t.getResponseCode() + '). Проверьте и попробуйте ещё раз.'); return; }
+  PropertiesService.getScriptProperties().setProperty('ORS_KEY', v);
+  routesSheet_();
+  ui.alert('Ключ сохранён. Проверка Дрезден → Прага прошла. Маршруты будут считаться при открытии Kabina Dispo и ночью (если включено ночное обслуживание).');
 }
 
 /** Ключ диспетчера этой таблицы. Ключ, скопированный вместе с таблицей-шаблоном, не используется. */
@@ -712,6 +963,7 @@ function onOpen() {
     .addItem('Создать коды и ссылки', 'generateCodes')
     .addItem('Отчёт по машине', 'reportMenu')
     .addItem('Расходы машин (себестоимость)', 'costsMenu')
+    .addItem('Ключ openrouteservice (маршруты)', 'orsKeyMenu')
     .addSeparator()
     .addItem('Ссылка для диспетчера', 'dispatcherMenu')
     .addItem('Сменить ключ диспетчера', 'dispatcherResetMenu')
@@ -770,6 +1022,7 @@ function setup_() {
   });
   if (!ss.getSheetByName(REPORT)) report_();
   if (!ss.getSheetByName(COSTS)) costSheet_();
+  if (!ss.getSheetByName(TOLLS)) tollSheet_();
 }
 
 /** Защита от случайной правки (только предупреждение — владелец и скрипт пишут как обычно).
@@ -1103,6 +1356,7 @@ const GEO_PER_NIGHT = 300;          // ≤ 1/3 суточного лимита �
 function nightly() {
   try { backupNow_(); } catch (e) { logError_('backup', e); }
   try { backfillPlaces_(); } catch (e) { logError_('places', e); }
+  try { nightlyRoutes_(); } catch (e) { logError_('routes', e); }
 }
 
 function nightlyTriggerMenu() {
