@@ -81,6 +81,10 @@ const COST_HEAD = ['Госномер', 'Постоянные расходы в �
                    'Валюта', 'Примечание'];
 const COST_KEYS = ['plate', 'fix', 'pay', 'dp', 'ap', 'dn', 'an', 'ax', 'wt', 'eu', 'co2', 'cur'];
 const COST_DEFAULT = 'По умолчанию';
+// свои ставки дорожных сборов компании — перекрывают общую таблицу Kabina (dispatcher/tolls.json)
+const TOLLS = 'Ставки Maut';
+const TOLL_HEAD = ['Страна (код, напр. DE)', 'Масса от, т', 'Масса до, т', 'Оси (пусто — любые)', 'Ставка за км', 'Сумма за день (виньетка)',
+                   'Какие км (платные / главные / все)', 'Примечание'];
 
 const LABELS = { start: 'Начало смены', end: 'Конец смены', load: 'Загрузка', unload: 'Разгрузка', fuel: 'Заправка' };
 
@@ -419,7 +423,7 @@ function admin_(req) {
     if (to - from > 400 * 864e5) from = new Date(to.getTime() - 400 * 864e5);
     let events = adminLog_(from, to, req.plate ? String(req.plate) : '');
     if (lim.limited) { const keep = {}; cars.forEach(c => { keep[c.plate] = 1; }); events = events.filter(e => keep[e.p]); }
-    return Object.assign({ ok: true, cars: cars, events: events, tz: Session.getScriptTimeZone() }, info);
+    return Object.assign({ ok: true, cars: cars, events: events, tollOwn: tollOwn_(), tz: Session.getScriptTimeZone() }, info);
   }
   return { ok: false, error: 'bad_action' };
 }
@@ -526,12 +530,38 @@ function attachCosts_(cars) {
   cars.forEach(c => { c.cost = Object.assign({}, def, rows[c.plate] || {}); });
 }
 
+function tollSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(TOLLS);
+  if (!sh) {
+    sh = ss.insertSheet(TOLLS);
+    sh.getRange(1, 1, 1, TOLL_HEAD.length).setValues([TOLL_HEAD]).setFontWeight('bold').setBackground('#e8eef9').setWrap(true);
+    sh.setFrozenRows(1); sh.setColumnWidth(TOLL_HEAD.length, 360);
+    sh.getRange(2, 1, 1, TOLL_HEAD.length).setValues([['', '', '', '', '', '', '',
+      'Пусто — действуют ставки Kabina. Пример строки: CZ | 12 | 50 | 5 | 0,22 | | платные — своя ставка для Чехии. Для виньетки: SE | | | | | 12 | — сумма за каждый день в стране.']]).setFontColor('#777777');
+  }
+  return sh;
+}
+
+/** Свои ставки компании (лист «Ставки Maut»). */
+function tollOwn_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TOLLS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const basis = v => { v = String(v).toLowerCase(); return /глав|main/.test(v) ? 'main' : /все|all/.test(v) ? 'all' : /плат|toll/.test(v) ? 'toll' : ''; };
+  return sh.getRange(2, 1, sh.getLastRow() - 1, TOLL_HEAD.length).getValues().map(r => ({
+    cc: String(r[0]).trim().toUpperCase().slice(0, 3), t1: costNum_(r[1]), t2: costNum_(r[2]), ax: costNum_(r[3]),
+    r: costNum_(r[4]), day: costNum_(r[5]), b: basis(r[6]),
+  })).filter(o => /^[A-Z]{2}$/.test(o.cc) && (o.r !== null || o.day !== null));
+}
+
 function costsMenu() {
+  tollSheet_();
   const r = costSheet_();
   SpreadsheetApp.getActiveSpreadsheet().setActiveSheet(r.sh);
   SpreadsheetApp.getUi().alert('Лист «' + COSTS + '»' + (r.added ? ': добавлено машин — ' + r.added + '.' : ' открыт.') +
     '\n\nЗаполните строку «' + COST_DEFAULT + '» (действует на все машины), а в строках машин — только то, что отличается. ' +
-    'Себестоимость видна в Kabina Dispo на вкладке «Себестоимость».');
+    'Себестоимость видна в Kabina Dispo на вкладке «Себестоимость».\n\nСтавки дорожных сборов Kabina обновляет сама; ' +
+    'свои ставки (договор, скидки, виньетки) можно задать на листе «' + TOLLS + '».');
 }
 
 /* ===================== Маршруты (openrouteservice) =====================
@@ -952,6 +982,7 @@ function setup_() {
   });
   if (!ss.getSheetByName(REPORT)) report_();
   if (!ss.getSheetByName(COSTS)) costSheet_();
+  if (!ss.getSheetByName(TOLLS)) tollSheet_();
 }
 
 /** Защита от случайной правки (только предупреждение — владелец и скрипт пишут как обычно).

@@ -108,13 +108,14 @@ async function load(force) {
       cars = demoData.cars; events = demoData.events.filter(e => { const x = new Date(e.t); return x >= f && x <= t; });
     } else {
       const j = await api('log', { from: f.toISOString(), to: t.toISOString() });
-      cars = j.cars; events = j.events;
+      cars = j.cars; events = j.events; S.tollOwn = j.tollOwn || [];
       if (j.lim) S.lic = scriptLicense(j.lim);           // скрипт v24+: сам проверил ключ и урезал данные
       else {                                             // скрипт старше v24 лицензию не проверяет — 2 машины до обновления
         S.lic = LIC_PUBKEY ? { mode: 'old', max: LIC_FREE_CARS } : { mode: 'off', max: Infinity };
         ({ cars, events } = applyLicense(cars, events, S.lic));
       }
     }
+    await loadTolls();
     ingest(cars, events); S.range = [f, t]; S.updated = new Date();
     if (S.demo) setRoutes(DEMO.routes(demoData.events), { pending: 0 });
     else if ((S.scriptV || 0) >= 26) loadRoutes(f, t, 0);
@@ -123,6 +124,62 @@ async function load(force) {
     if (e.code === 'bad_key') { localStorage.removeItem(KEY_LS); return showLogin(L('badKey', { m: e.message })); }
   } finally { S.loading = false; }
   render();
+}
+
+/* ---------- Дорожные сборы ----------
+   Общая таблица ставок Kabina — tolls.json (обновляется раз в год), свои ставки компании — лист «Ставки Maut» (tollOwn).
+   Км берём из маршрутов между отметками и подгоняем под одометр каждого плеча. */
+let TOLLS = null;
+async function loadTolls() {
+  if (TOLLS) return;
+  try { const r = await fetch('tolls.json', { cache: 'no-cache' }); TOLLS = await r.json(); } catch { TOLLS = { countries: {}, euro_factor: {} }; }
+}
+/** Ставка в стране для машины на дату: { r — за км, b — какие км, day — за день, st — verified|approx|own|none|vignette|unknown } */
+function tollRate(cc, cost, date) {
+  const wt = cost.wt || 40, ax = Math.min(5, Math.max(2, Math.round(cost.ax || 5)));
+  const own = (S.tollOwn || []).find(o => o.cc === cc && (o.t1 == null || wt >= o.t1) && (o.t2 == null || wt < o.t2) && (o.ax == null || Math.min(5, o.ax) === ax));
+  const c = TOLLS && TOLLS.countries[cc];
+  if (own) return { r: own.r || 0, day: own.day, b: own.b || (c && c.basis) || 'toll', st: 'own' };
+  if (!c) return { r: 0, st: 'unknown' };
+  if (c.status === 'none' || c.status === 'vignette' || (c.min_t && wt < c.min_t)) return { r: 0, st: c.min_t && wt < c.min_t ? 'none' : c.status };
+  const band = c.rates.find(x => x.t == null || wt < x.t) || c.rates[c.rates.length - 1];
+  let r = band.ax ? (band.ax[ax] ?? band.ax['5']) : band.r;
+  const eu = parseInt(cost.eu, 10);
+  if (eu && eu < 6) r *= (TOLLS.euro_factor || {})[Math.max(3, eu)] || 1;
+  const d = dkey(date);
+  (c.periods || []).forEach(p => { if (d >= p.from && d <= p.to) r *= p.factor; });
+  if (c.per_t) r *= wt;
+  return { r, b: c.basis || 'toll', st: c.status };
+}
+const BASIS_KM = { toll: o => o.t, main: o => Math.max(o.m || 0, o.t || 0), all: o => o.k };
+/** Дорожные сборы машины за [from, to): по парам соседних отметок с GPS, начатым в периоде. */
+function tollOf(g, from, to) {
+  const c = g.car.cost || {}, pts = g.events.filter(e => e.lat != null && e.lon != null);
+  const res = { sum: 0, by: {}, missing: 0, approx: false, unknown: new Set(), vdays: new Set(), any: false };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (a.ts < from || a.ts >= to || sameSpot(a, b)) continue;
+    const rt = S.routes.get(a.id + '|' + b.id);
+    if (!rt || !rt.c) { res.missing++; continue; }
+    res.any = true;
+    const odo = b.odo - a.odo, f = rt.km > 0 && odo > 0 && odo / rt.km > 0.7 && odo / rt.km < 1.6 ? odo / rt.km : 1;
+    for (const cc in rt.c) {
+      const q = tollRate(cc, c, a.ts);
+      if (q.st === 'unknown' && rt.c[cc].k > 1) res.unknown.add(cc);
+      if (q.day != null || q.st === 'vignette') { res.vdays.add(cc + '|' + dkey(a.ts)); if (q.day != null) continue; }
+      if (!q.r) continue;
+      const v = (BASIS_KM[q.b] || BASIS_KM.toll)(rt.c[cc]) * f * q.r;
+      if (q.st === 'approx') res.approx = true;
+      res.by[cc] = (res.by[cc] || 0) + v; res.sum += v;
+    }
+  }
+  // виньетки: сумма за каждый день в стране (если компания её задала)
+  res.vdays.forEach(k => {
+    const [cc, d] = k.split('|'), q = tollRate(cc, c, new Date(d + 'T12:00'));
+    if (q.day) { res.by[cc] = (res.by[cc] || 0) + q.day; res.sum += q.day; }
+    else res.unknown.add(cc);
+  });
+  return res;
 }
 
 /* Маршруты между отметками считает скрипт таблицы (openrouteservice), понемногу за запрос — досчитываем повторными запросами. */
@@ -653,10 +710,12 @@ function costOf(g, from, to) {
   r.pay = has('pay') ? c.pay * r.work : null;
   r.diesel = has('dp') ? r.dL * c.dp : null;
   r.adblue = has('ap') ? r.aL * c.ap : null;
+  r.tollR = tollOf(g, from, to);
+  r.toll = r.tollR.any ? r.tollR.sum : null;
   r.factDiesel = has('dp') ? r.factD * c.dp : null;     // свой подсчёт по заправкам — показываем в скобках
   r.factAdblue = has('ap') ? r.factA * c.ap : null;
   [['fixed', 'cFix'], ['pay', 'cPay'], ['diesel', 'cDiesel'], ['adblue', 'cAdblue']].forEach(([k, n]) => { if (r[k] == null) r.missing.push(L(n)); });
-  r.total = ['fixed', 'pay', 'diesel', 'adblue'].reduce((t, k) => t + (r[k] || 0), 0);
+  r.total = ['fixed', 'pay', 'diesel', 'adblue', 'toll'].reduce((t, k) => t + (r[k] || 0), 0);
   r.perKm = r.km > 0 ? r.total / r.km : null;
   return r;
 }
@@ -668,11 +727,21 @@ const money = (n, cur) => {
 const moneyKm = (n, cur) => n == null ? '—' : (() => { try { return new Intl.NumberFormat(LOC(), { style: 'currency', currency: cur || 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n); } catch { return nf(n, 2) + ' ' + esc(cur || ''); } })();
 function sumCost(rows) {
   const curs = new Set(rows.map(r => r.cur)), t = { cur: rows[0] ? rows[0].cur : 'EUR', mixed: curs.size > 1, km: 0, total: 0 };
-  ['fixed', 'pay', 'diesel', 'adblue', 'factDiesel', 'factAdblue'].forEach(k => { t[k] = rows.some(r => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null; });
+  ['fixed', 'pay', 'diesel', 'adblue', 'toll', 'factDiesel', 'factAdblue'].forEach(k => { t[k] = rows.some(r => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null; });
   t.dL = 0; t.factD = 0; t.dNorm = rows.some(r => r.dNorm); t.aNorm = rows.some(r => r.aNorm);
   rows.forEach(r => { t.km += r.km; t.total += r.total; t.dL += r.dL; t.factD += r.factD; });
+  t.tollApprox = rows.some(r => r.tollR.approx); t.tollMissing = rows.reduce((a, r) => a + r.tollR.missing, 0);
   t.perKm = t.km > 0 ? t.total / t.km : null;
   return t;
+}
+function tollCell(t, cur, brief) {
+  if (!t.any && !t.missing) return '<span class="muted">—</span>';
+  const parts = Object.entries(t.by).filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} ${money(v, cur)}`);
+  if (parts.length > 3) parts.splice(3, parts.length, '…');
+  return `${t.any ? (t.approx ? '≈ ' : '') + money(t.sum, cur) : '—'}` +
+    (parts.length && !brief ? `<small>${parts.join(' · ')}</small>` : '') +
+    (t.missing ? `<small class="muted">${L('routesPending', { n: t.missing })}</small>` : '') +
+    (t.unknown.size ? `<small class="warn">${L('tollNoRate', { c: [...t.unknown].join(', ') })}</small>` : '');
 }
 function viewCost(gs) {
   const anySet = gs.some(g => g.car.cost);
@@ -706,17 +775,19 @@ function viewCost(gs) {
     { k: 'dl', h: L('tDiesel') + ', ' + L('u_l'), num: 1, html: r => r.dL || r.factD ? lsub(r.dL, r.dNorm, r.factD) : '—', s: r => r.dL, csv: r => Math.round(r.dL) },
     { k: 'ds', h: L('cDiesel'), num: 1, html: r => msub(r.diesel, r.dNorm, r.factDiesel, cur(r)), s: r => r.diesel || 0, csv: r => r.diesel == null ? '' : Math.round(r.diesel) },
     { k: 'ab', h: L('cAdblue'), num: 1, html: r => msub(r.adblue, r.aNorm, r.factAdblue, cur(r)), s: r => r.adblue || 0, csv: r => r.adblue == null ? '' : Math.round(r.adblue) },
+    { k: 'mt', h: L('cToll'), num: 1, html: r => tollCell(r.tollR, cur(r), !one), s: r => r.toll || 0, csv: r => r.toll == null ? '' : Math.round(r.toll) },
     { k: 'tot', h: L('cTotal'), num: 1, html: r => `<b>${money(r.total, cur(r))}</b>${r.missing.length && r.set ? `<small class="warn">${L('costMissing', { m: r.missing.join(', ') })}</small>` : ''}`, s: r => r.total, csv: r => Math.round(r.total) },
     { k: 'pk', h: L('cPerKm'), num: 1, html: r => moneyKm(r.perKm, cur(r)), s: r => r.perKm || 0, csv: r => r.perKm == null ? '' : r.perKm.toFixed(2) },
   ];
   const tm = n => T.mixed ? '—' : money(n, T.cur);
   const tmf = (n, norm, f) => T.mixed ? '—' : msub(n, norm, f, T.cur);
-  const foot = [L('total'), km(T.km), '', tm(T.fixed), tm(T.pay), T.dL || T.factD ? lsub(T.dL, T.dNorm, T.factD) : '', tmf(T.diesel, T.dNorm, T.factDiesel), tmf(T.adblue, T.aNorm, T.factAdblue), `<b>${tm(T.total)}</b>`, T.mixed ? '—' : moneyKm(T.perKm, T.cur)];
+  const foot = [L('total'), km(T.km), '', tm(T.fixed), tm(T.pay), T.dL || T.factD ? lsub(T.dL, T.dNorm, T.factD) : '', tmf(T.diesel, T.dNorm, T.factDiesel), tmf(T.adblue, T.aNorm, T.factAdblue),
+    T.toll == null ? '—' : (T.tollApprox ? '≈ ' : '') + tm(T.toll), `<b>${tm(T.total)}</b>`, T.mixed ? '—' : moneyKm(T.perKm, T.cur)];
   html += `<div class="bar"><h2>${L('costFor', { p: periodText() })}</h2>` +
     (one ? `<div class="seg" id="gran"><button data-g="day" class="${S.gran === 'day' ? 'on' : ''}">${L('gDay')}</button><button data-g="week" class="${S.gran === 'week' ? 'on' : ''}">${L('gWeek')}</button><button data-g="month" class="${S.gran === 'month' ? 'on' : ''}">${L('gMonth')}</button></div>` : '') +
     `${csvBtn('cost')}</div>` +
     table('cost', cols, rows, { name: L('tblCost'), click: one ? null : r => selectCar(r.plate), sort: one ? null : { k: 'tot', asc: false }, foot }) +
-    `<p class="note">${L('noteCost')}</p>`;
+    routesHint() + `<p class="note">${L('noteCost')} ${L('noteToll', { d: TOLLS && TOLLS.updated ? TOLLS.updated.split('-').reverse().join('.') : '—' })}</p>`;
   $('view').innerHTML = html;
 }
 
