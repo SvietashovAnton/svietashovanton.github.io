@@ -585,7 +585,7 @@ function viewFuel(gs) {
    fix — постоянные в месяц, pay — з/п водителя за день, dp/ap — цена дизеля/AdBlue за л,
    dn — норма дизеля л/100 км, an — AdBlue в % от дизеля, cur — валюта.
    Постоянные — на календарные дни периода (в месяц × 12 / 365 за день), з/п — за дни, в которые начиналась смена,
-   топливо — по норме от пробега, а без нормы — по заправкам за период. */
+   топливо — по норме от пробега (без нормы — по заправкам), а рядом в скобках — по фактическим заправкам за период. */
 function costOf(g, from, to) {
   const c = g.car.cost || {}, has = k => typeof c[k] === 'number';
   const sh = g.shifts.filter(s => s.start.ts >= from && s.start.ts < to);
@@ -601,6 +601,8 @@ function costOf(g, from, to) {
   r.pay = has('pay') ? c.pay * r.work : null;
   r.diesel = has('dp') ? r.dL * c.dp : null;
   r.adblue = has('ap') ? r.aL * c.ap : null;
+  r.factDiesel = has('dp') ? r.factD * c.dp : null;     // свой подсчёт по заправкам — показываем в скобках
+  r.factAdblue = has('ap') ? r.factA * c.ap : null;
   [['fixed', 'cFix'], ['pay', 'cPay'], ['diesel', 'cDiesel'], ['adblue', 'cAdblue']].forEach(([k, n]) => { if (r[k] == null) r.missing.push(L(n)); });
   r.total = ['fixed', 'pay', 'diesel', 'adblue'].reduce((t, k) => t + (r[k] || 0), 0);
   r.perKm = r.km > 0 ? r.total / r.km : null;
@@ -614,8 +616,9 @@ const money = (n, cur) => {
 const moneyKm = (n, cur) => n == null ? '—' : (() => { try { return new Intl.NumberFormat(LOC(), { style: 'currency', currency: cur || 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n); } catch { return nf(n, 2) + ' ' + esc(cur || ''); } })();
 function sumCost(rows) {
   const curs = new Set(rows.map(r => r.cur)), t = { cur: rows[0] ? rows[0].cur : 'EUR', mixed: curs.size > 1, km: 0, total: 0 };
-  ['fixed', 'pay', 'diesel', 'adblue'].forEach(k => { t[k] = rows.some(r => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null; });
-  rows.forEach(r => { t.km += r.km; t.total += r.total; });
+  ['fixed', 'pay', 'diesel', 'adblue', 'factDiesel', 'factAdblue'].forEach(k => { t[k] = rows.some(r => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null; });
+  t.dL = 0; t.factD = 0; t.dNorm = rows.some(r => r.dNorm); t.aNorm = rows.some(r => r.aNorm);
+  rows.forEach(r => { t.km += r.km; t.total += r.total; t.dL += r.dL; t.factD += r.factD; });
   t.perKm = t.km > 0 ? t.total / t.km : null;
   return t;
 }
@@ -641,20 +644,22 @@ function viewCost(gs) {
     first = { k: 'car', h: L('colCarDriver'), nw: 1, html: r => `<b>${esc(r.plate)}</b><small>${esc(r.driver)}</small>${r.set ? '' : `<small class="warn">${L('costNotSet')}</small>`}`, s: r => r.plate, csv: r => r.plate + ' (' + r.driver + ')' };
   }
   const T = sumCost(rows), cur = r => r.cur;
-  const lsub = (l, norm) => `${lit(Math.round(l * 10) / 10)}<small>${L(norm ? 'byNorm' : 'byFuel')}</small>`;
+  const lsub = (l, norm, fact) => `${lit(Math.round(l * 10) / 10)}<small>${L(norm ? 'byNorm' : 'byFuel')}${norm ? ` (${L('factShort')} ${lit(Math.round(fact))})` : ''}</small>`;
+  const msub = (v, norm, fact, c) => `${money(v, c)}${norm && fact != null ? `<small>(${L('factShort')} ${money(fact, c)})</small>` : ''}`;
   const cols = [first,
     { k: 'km', h: L('tMileage'), num: 1, html: r => r.km ? km(r.km) : '—', s: r => r.km, csv: r => Math.round(r.km) },
     { k: 'wd', h: L('colWorkDays'), num: 1, html: r => r.work || '—', s: r => r.work },
     { k: 'fx', h: L('cFix'), num: 1, html: r => money(r.fixed, cur(r)), s: r => r.fixed || 0, csv: r => r.fixed == null ? '' : Math.round(r.fixed) },
     { k: 'pay', h: L('cPay'), num: 1, html: r => money(r.pay, cur(r)), s: r => r.pay || 0, csv: r => r.pay == null ? '' : Math.round(r.pay) },
-    { k: 'dl', h: L('tDiesel') + ', ' + L('u_l'), num: 1, html: r => r.dL ? lsub(r.dL, r.dNorm) : '—', s: r => r.dL, csv: r => Math.round(r.dL) },
-    { k: 'ds', h: L('cDiesel'), num: 1, html: r => money(r.diesel, cur(r)), s: r => r.diesel || 0, csv: r => r.diesel == null ? '' : Math.round(r.diesel) },
-    { k: 'ab', h: L('cAdblue'), num: 1, html: r => money(r.adblue, cur(r)), s: r => r.adblue || 0, csv: r => r.adblue == null ? '' : Math.round(r.adblue) },
+    { k: 'dl', h: L('tDiesel') + ', ' + L('u_l'), num: 1, html: r => r.dL || r.factD ? lsub(r.dL, r.dNorm, r.factD) : '—', s: r => r.dL, csv: r => Math.round(r.dL) },
+    { k: 'ds', h: L('cDiesel'), num: 1, html: r => msub(r.diesel, r.dNorm, r.factDiesel, cur(r)), s: r => r.diesel || 0, csv: r => r.diesel == null ? '' : Math.round(r.diesel) },
+    { k: 'ab', h: L('cAdblue'), num: 1, html: r => msub(r.adblue, r.aNorm, r.factAdblue, cur(r)), s: r => r.adblue || 0, csv: r => r.adblue == null ? '' : Math.round(r.adblue) },
     { k: 'tot', h: L('cTotal'), num: 1, html: r => `<b>${money(r.total, cur(r))}</b>${r.missing.length && r.set ? `<small class="warn">${L('costMissing', { m: r.missing.join(', ') })}</small>` : ''}`, s: r => r.total, csv: r => Math.round(r.total) },
     { k: 'pk', h: L('cPerKm'), num: 1, html: r => moneyKm(r.perKm, cur(r)), s: r => r.perKm || 0, csv: r => r.perKm == null ? '' : r.perKm.toFixed(2) },
   ];
   const tm = n => T.mixed ? '—' : money(n, T.cur);
-  const foot = [L('total'), km(T.km), '', tm(T.fixed), tm(T.pay), '', tm(T.diesel), tm(T.adblue), `<b>${tm(T.total)}</b>`, T.mixed ? '—' : moneyKm(T.perKm, T.cur)];
+  const tmf = (n, norm, f) => T.mixed ? '—' : msub(n, norm, f, T.cur);
+  const foot = [L('total'), km(T.km), '', tm(T.fixed), tm(T.pay), T.dL || T.factD ? lsub(T.dL, T.dNorm, T.factD) : '', tmf(T.diesel, T.dNorm, T.factDiesel), tmf(T.adblue, T.aNorm, T.factAdblue), `<b>${tm(T.total)}</b>`, T.mixed ? '—' : moneyKm(T.perKm, T.cur)];
   html += `<div class="bar"><h2>${L('costFor', { p: periodText() })}</h2>` +
     (one ? `<div class="seg" id="gran"><button data-g="day" class="${S.gran === 'day' ? 'on' : ''}">${L('gDay')}</button><button data-g="week" class="${S.gran === 'week' ? 'on' : ''}">${L('gWeek')}</button><button data-g="month" class="${S.gran === 'month' ? 'on' : ''}">${L('gMonth')}</button></div>` : '') +
     `${csvBtn('cost')}</div>` +

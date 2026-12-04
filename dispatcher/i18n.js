@@ -2,6 +2,7 @@
 /* Kabina Dispo: тексты интерфейса на 8 языках. L('ключ', {подстановки}). */
 const DI18N = {
   ru: {
+    factShort: "факт",
     type_start: "Начало смены",
     type_end: "Конец смены",
     type_load: "Загрузка",
@@ -182,9 +183,10 @@ const DI18N = {
     costMissing: "не заполнено: {m}",
     costFor: "Себестоимость · {p}",
     tblCost: "Себестоимость",
-    noteCost: "Постоянные расходы делятся на календарные дни (в месяц × 12 / 365), з/п водителя — за дни, в которые начиналась смена. Дизель и AdBlue — по норме от пробега, а если норма не задана — по заправкам за период. Дорожные сборы (Maut) появятся в следующем обновлении.",
+    noteCost: "Постоянные расходы делятся на календарные дни (в месяц × 12 / 365), з/п водителя — за дни, в которые начиналась смена. Дизель и AdBlue — по норме от пробега, а если норма не задана — по заправкам за период; в скобках — по фактическим заправкам за период. Дорожные сборы (Maut) появятся в следующем обновлении.",
   },
   uk: {
+    factShort: "факт",
     type_start: "Початок зміни",
     type_end: "Кінець зміни",
     type_load: "Завантаження",
@@ -368,6 +370,7 @@ const DI18N = {
     noteCost: "Постійні витрати діляться на календарні дні (на місяць × 12 / 365), з/п водія — за дні, у які починалася зміна. Дизель і AdBlue — за нормою від пробігу, а якщо норму не задано — за заправками за період. Дорожні збори (Maut) з'являться в наступному оновленні.",
   },
   pl: {
+    factShort: "fakt.",
     type_start: "Początek zmiany",
     type_end: "Koniec zmiany",
     type_load: "Załadunek",
@@ -551,6 +554,7 @@ const DI18N = {
     noteCost: "Koszty stałe dzielone są na dni kalendarzowe (miesięcznie × 12 / 365), wynagrodzenie kierowcy — za dni, w których zaczynała się zmiana. Diesel i AdBlue — wg normy od przebiegu, a bez normy — wg tankowań w okresie. Opłaty drogowe (myto) pojawią się w następnej aktualizacji.",
   },
   en: {
+    factShort: "actual",
     type_start: "Shift start",
     type_end: "Shift end",
     type_load: "Loading",
@@ -731,9 +735,10 @@ const DI18N = {
     costMissing: "missing: {m}",
     costFor: "Cost · {p}",
     tblCost: "Cost",
-    noteCost: "Fixed costs are spread over calendar days (monthly × 12 / 365); driver pay counts days on which a shift started. Diesel and AdBlue use the consumption norm and mileage, or fill-ups in the period if no norm is set. Road tolls will come in the next update.",
+    noteCost: "Fixed costs are spread over calendar days (monthly × 12 / 365); driver pay counts days on which a shift started. Diesel and AdBlue use the consumption norm and mileage, or fill-ups in the period if no norm is set; actual fill-ups are shown in brackets. Road tolls will come in the next update.",
   },
   de: {
+    factShort: "Ist",
     type_start: "Schichtbeginn",
     type_end: "Schichtende",
     type_load: "Beladung",
@@ -917,6 +922,7 @@ const DI18N = {
     noteCost: "Fixkosten werden auf Kalendertage verteilt (pro Monat × 12 / 365), Fahrerlohn für Tage, an denen eine Schicht begann. Diesel und AdBlue nach Verbrauchsnorm und Kilometern, ohne Norm nach Tankungen im Zeitraum. Maut kommt mit dem nächsten Update.",
   },
   hu: {
+    factShort: "tény",
     type_start: "Műszak kezdete",
     type_end: "Műszak vége",
     type_load: "Rakodás",
@@ -1100,6 +1106,7 @@ const DI18N = {
     noteCost: "Az állandó költségek naptári napokra oszlanak (havi × 12 / 365), a sofőr bére azokra a napokra, amikor műszak kezdődött. Dízel és AdBlue a fogyasztási norma és a futásteljesítmény alapján, norma nélkül az időszak tankolásai szerint. Az útdíjak a következő frissítésben jönnek.",
   },
   ro: {
+    factShort: "real",
     type_start: "Început de tură",
     type_end: "Sfârșit de tură",
     type_load: "Încărcare",
@@ -1283,6 +1290,7 @@ const DI18N = {
     noteCost: "Costurile fixe se împart pe zile calendaristice (lunar × 12 / 365), salariul șoferului pe zilele în care a început o tură. Motorina și AdBlue după normă și kilometraj, iar fără normă după alimentările din perioadă. Taxele de drum vor apărea în următoarea actualizare.",
   },
   cs: {
+    factShort: "skut.",
     type_start: "Začátek směny",
     type_end: "Konec směny",
     type_load: "Nakládka",
