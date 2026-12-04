@@ -134,6 +134,14 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
 .addbox .addph { aspect-ratio: auto; flex-direction: row; gap: 6px; font-size: 12px; padding: 0 4px; min-width: 0; }
 .addbox .addph svg { width: 22px; height: 22px; flex: none; }
 .addbox .addph.cam { border-style: solid; border-color: var(--fuel); color: var(--fg); }
+.addbox.three { grid-template-rows: 1fr 1fr 1fr; gap: 4px; }
+.addbox .addph.scan { border-style: solid; border-color: #f5a524; color: var(--fg); font-weight: 600; }
+.scanstage { position: relative; margin: 10px 0; touch-action: none; user-select: none; }
+.scanstage canvas { display: block; width: auto; height: auto; max-width: 100%; max-height: 58vh; margin: 0 auto; border-radius: 10px; }
+.scanstage .h { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 3px solid #f5a524; background: rgb(245 165 36 / .25); touch-action: none; }
+.seg2 { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: 1; }
+.seg2 button { flex: 1; padding: 9px 4px; background: none; color: var(--fg); border: 0; font: inherit; font-size: 14px; }
+.seg2 button.on { background: var(--surface-2); color: #f5a524; font-weight: 600; }
 .log .m span.pl { color: var(--fg); }
 
 /* статистика */
@@ -313,11 +321,27 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
       <div class="thumbs" id="thumbs"></div>
       <input type="file" id="photoCam" accept="image/*" capture="environment" hidden>
       <input type="file" id="photoInput" accept="image/*" multiple hidden>
+      <input type="file" id="photoScan" accept="image/*" capture="environment" hidden>
     </div>
     <div class="gps wait" id="gps"><svg><use href="#i-pin"/></svg><span id="gpsText">Определяем координаты…</span></div>
     <div class="row">
       <button class="btn sec" value="cancel" formnovalidate data-i18n="cancel">Отмена</button>
       <button class="btn" id="evSave" value="save" data-i18n="save">Сохранить</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Сканер документа (CMR, чеки) -->
+<dialog id="scanDlg">
+  <form class="sheet" method="dialog">
+    <h3 data-i18n="scanTitle">Скан документа</h3>
+    <div class="hint" id="scanHint"></div>
+    <div class="scanstage" id="scanStage"><canvas id="scanView"></canvas></div>
+    <div class="row"><div class="seg2" id="scanMode"><button type="button" data-m="bw" class="on" data-i18n="scanBW">Ч/б</button><button type="button" data-m="color" data-i18n="scanColor">Цвет</button></div>
+      <div class="seg2" id="scanFmt"><button type="button" data-a="1.4142" data-i18n="scanA4">Лист A4</button><button type="button" data-a="0" data-i18n="scanAsIs">Как снято</button></div></div>
+    <div class="row">
+      <button class="btn sec" value="cancel" formnovalidate data-i18n="cancel">Отмена</button>
+      <button class="btn" type="button" id="scanOk" data-i18n="done">Готово</button>
     </div>
   </form>
 </dialog>
@@ -363,6 +387,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
 <script src="config.js"></script>
 <script src="i18n.js"></script>
 <script src="rules.js"></script>
+<script src="scan-core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

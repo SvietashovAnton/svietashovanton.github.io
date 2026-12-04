@@ -97,12 +97,10 @@ function drawView() {
   placeHandles();
 }
 function placeHandles() {
-  const st = $('stage'); st.querySelectorAll('.h').forEach(h => h.remove());
-  const r = $('view').getBoundingClientRect(), sx = r.width / S.full.width;
-  S.pts.forEach((p, i) => {
-    const h = document.createElement('div'); h.className = 'h'; h.dataset.i = i;
-    h.style.left = p.x * sx + 'px'; h.style.top = p.y * sx + 'px'; st.appendChild(h);
-  });
+  const st = $('stage'), r = $('view').getBoundingClientRect(), sx = r.width / S.full.width;
+  let hs = st.querySelectorAll('.h');
+  if (hs.length !== 4) { hs.forEach(h => h.remove()); for (let i = 0; i < 4; i++) { const h = document.createElement('div'); h.className = 'h'; h.dataset.i = i; st.appendChild(h); } hs = st.querySelectorAll('.h'); }
+  S.pts.forEach((p, i) => { hs[i].style.left = p.x * sx + 'px'; hs[i].style.top = p.y * sx + 'px'; });
 }
 let drag = null;
 $('stage').addEventListener('pointerdown', e => { const h = e.target.closest('.h'); if (!h) return; drag = +h.dataset.i; h.setPointerCapture(e.pointerId); });
