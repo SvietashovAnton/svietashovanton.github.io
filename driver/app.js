@@ -5,7 +5,7 @@
      (...?code=XXXX&s=ID — ID из адреса https://script.google.com/macros/s/ID/exec), без неё — из config.js.
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
-const APP_VERSION = '23 (04.12.2026)';
+const APP_VERSION = '24 (04.12.2026)';
 /* ---------- адрес сервера компании ---------- */
 const API_KEY = 'ds-api';
 const scriptUrl = id => /^[\w-]{20,200}$/.test(id || '') ? `https://script.google.com/macros/s/${id}/exec` : '';
@@ -560,6 +560,29 @@ $('csvBtn').addEventListener('click', () => {
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = `${(account.plate || 'kabina').replace(/\s+/g, '')}-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+// «Сообщить о проблеме»: технический отчёт без координат и фото — водитель пересылает его диспетчеру
+async function problemReport() {
+  const pend = pending(), oldest = pend.reduce((m, e) => !m || e.ts < m.ts ? e : m, null);
+  let storage = '';
+  try { const q = await navigator.storage.estimate(); storage = `${Math.round(q.usage / 1e6)} / ${Math.round(q.quota / 1e6)} MB`; } catch {}
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  return [
+    t('reportTitle'),
+    `Time: ${new Date().toISOString()} (${Intl.DateTimeFormat().resolvedOptions().timeZone})`,
+    `App: ${APP_VERSION} · script: ${scriptVer || '?'} · lang: ${LANG}`,
+    `Car: ${account ? `${account.plate || '—'} · code ${account.code}` : 'not linked'}`,
+    `Queue: ${pend.length} unsent${oldest ? ` (oldest ${oldest.date || ''} ${oldest.time || ''})` : ''} · photos waiting: ${pend.filter(e => e.rowSaved).length}`,
+    `Last error: ${lastSyncErr || '—'} · failures in a row: ${failStreak}`,
+    `Online: ${navigator.onLine} · installed: ${standalone} · storage: ${storage || '?'}`,
+    `Device: ${navigator.userAgent}`,
+  ].join('\n');
+}
+$('reportBtn').addEventListener('click', async () => {
+  const text = await problemReport();
+  if (navigator.share) { try { await navigator.share({ title: t('reportTitle'), text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast(t('reportCopied'), '', 6000); }
+  catch { prompt(t('reportTitle'), text); }
 });
 $('unbindBtn').addEventListener('click', () => {
   const p = pending().length;
