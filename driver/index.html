@@ -157,11 +157,12 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
 .nw { white-space: nowrap; }
 .stmsg { color: var(--muted); text-align: center; padding: 10px; font-size: 13px; }
 
-.langs { display: inline-flex; gap: 4px; }
+.langs { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
 .langs button { border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); border-radius: 8px;
   padding: 5px 9px; font: 600 13px var(--font); cursor: pointer; }
 .langs button.on { background: var(--load); border-color: var(--load); color: #fff; }
 .bind .langs { margin-bottom: 8px; }
+.kv .langs { justify-content: flex-end; }
 .rulesbtn { width: 100%; display: flex; align-items: center; gap: 10px; margin: -4px 0 14px; padding: 12px 14px;
   border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: 600 15px var(--font); cursor: pointer; text-align: left; }
 .rulesbtn svg { width: 22px; height: 22px; color: var(--load); flex: none; }
@@ -225,7 +226,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
 <!-- Экран привязки телефона к автомобилю -->
 <div class="wrap bind" id="bindView" hidden>
   <form class="card" id="bindForm">
-    <div class="langs"><button type="button" data-lang="ru">RU</button><button type="button" data-lang="uk">UA</button><button type="button" data-lang="pl">PL</button><button type="button" data-lang="en">EN</button></div>
+    <div class="langs"><button type="button" data-lang="ru">RU</button><button type="button" data-lang="uk">UA</button><button type="button" data-lang="pl">PL</button><button type="button" data-lang="en">EN</button><button type="button" data-lang="de">DE</button><button type="button" data-lang="hu">HU</button><button type="button" data-lang="ro">RO</button><button type="button" data-lang="cs">CZ</button></div>
     <img src="icon.svg" alt="">
     <h1 data-i18n="bindTitle">Подключение автомобиля</h1>
     <p id="bindMsg" data-i18n="bindMsg">Откройте персональную ссылку, которую прислал диспетчер, или введите код автомобиля.</p>
@@ -329,14 +330,14 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
       <dt data-i18n="code">Код</dt><dd id="aCode"></dd>
       <dt data-i18n="pendingLbl">Не отправлено</dt><dd id="aPend"></dd>
       <dt data-i18n="version">Версия</dt><dd id="aVer"></dd>
-      <dt data-i18n="language">Язык</dt><dd><div class="langs"><button type="button" data-lang="ru">RU</button><button type="button" data-lang="uk">UA</button><button type="button" data-lang="pl">PL</button><button type="button" data-lang="en">EN</button></div></dd>
+      <dt data-i18n="language">Язык</dt><dd><div class="langs"><button type="button" data-lang="ru">RU</button><button type="button" data-lang="uk">UA</button><button type="button" data-lang="pl">PL</button><button type="button" data-lang="en">EN</button><button type="button" data-lang="de">DE</button><button type="button" data-lang="hu">HU</button><button type="button" data-lang="ro">RO</button><button type="button" data-lang="cs">CZ</button></div></dd>
     </dl>
     <div class="small" data-i18n="accNote">Телефон привязан к этому автомобилю. Все записи сразу отправляются в Google Таблицу диспетчера.</div>
     <div class="row">
       <button class="btn sec" type="button" id="csvBtn" data-i18n="csv">Экспорт CSV</button>
       <button class="btn" value="close" data-i18n="close">Закрыть</button>
     </div>
-    <div class="row"><a class="btn sec" href="help.html" style="text-align:center;text-decoration:none" data-i18n="help">📖 Инструкция</a></div>
+    <div class="row"><a class="btn sec" id="helpLink" href="help.html" style="text-align:center;text-decoration:none" data-i18n="help">📖 Инструкция</a></div>
     <div class="row"><button class="btn danger" type="button" id="unbindBtn" data-i18n="unbind">Отвязать телефон</button></div>
   </form>
 </dialog>

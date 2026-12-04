@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Інструкція водія</title>
+
+<meta name="theme-color" content="#1d4ed8">
+<link rel="icon" href="icon.svg">
+<style>
+:root {
+  --bg: #f4f6fb; --card: #fff; --fg: #111827; --muted: #5b6475; --line: #e3e7ef;
+  --blue: #2563eb; --green: #16a34a; --red: #dc2626; --orange: #ea7a0c; --purple: #7c3aed; --yellow: #facc15;
+  --mark: #ff2d55;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 0 16px 60px; }
+a { color: var(--blue); }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 26px; margin: 0 0 14px; display: flex; align-items: center; gap: 12px; }
+h2 .n { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-size: 22px; }
+h3 { font-size: 21px; margin: 26px 0 10px; }
+p { margin: 8px 0; }
+.hero { background: linear-gradient(135deg, #1d4ed8, #7c3aed); color: #fff; padding: 28px 16px 26px; margin: 0 -16px 22px; text-align: center; }
+.hero img { width: 76px; height: 76px; border-radius: 18px; box-shadow: 0 6px 18px rgb(0 0 0 / .25); }
+.hero p { font-size: 19px; opacity: .95; margin: 6px 0 0; }
+.toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 0 0 26px; }
+.toc a { display: flex; align-items: center; gap: 10px; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; text-decoration: none; color: var(--fg); font-weight: 600; }
+.toc a b { font-size: 26px; }
+section { background: var(--card); border-radius: 20px; padding: 22px 18px; margin: 0 0 22px; box-shadow: 0 1px 3px rgb(0 0 0 / .06); }
+.step { display: grid; grid-template-columns: 40px 1fr; gap: 12px; margin: 18px 0; }
+.step > .k { width: 40px; height: 40px; border-radius: 12px; background: #e8efff; color: var(--blue); font-weight: 800; font-size: 20px; display: grid; place-items: center; }
+.step > div > p:first-child { margin-top: 6px; }
+.big { font-size: 20px; font-weight: 700; }
+.btnlike { display: inline-block; padding: 1px 10px; border-radius: 8px; color: #fff; font-weight: 700; white-space: nowrap; font-size: .95em; }
+.b-blue { background: var(--blue); } .b-green { background: var(--green); } .b-red { background: var(--red); }
+.b-orange { background: var(--orange); } .b-purple { background: var(--purple); } .b-gray { background: #6b7280; }
+.tip, .warn, .ok { border-radius: 14px; padding: 12px 14px; margin: 14px 0; display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: start; }
+.tip { background: #eef5ff; } .warn { background: #fff1f1; } .ok { background: #ecfdf3; }
+.tip > b, .warn > b, .ok > b { font-size: 26px; line-height: 1.1; }
+
+/* телефон со скриншотом */
+.shots { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; margin: 16px 0; }
+figure { margin: 0; width: 250px; max-width: 100%; }
+.phone { position: relative; border: 9px solid #1f2430; border-radius: 34px; overflow: hidden; background: #000; box-shadow: 0 8px 22px rgb(0 0 0 / .18); }
+.phone img { display: block; width: 100%; height: auto; }
+.mk { position: absolute; border: 4px solid var(--mark); border-radius: 14px; box-shadow: 0 0 0 3px rgb(255 255 255 / .85); animation: pulse 1.6s ease-in-out infinite; }
+.mk[data-n]::after { content: attr(data-n); position: absolute; top: -15px; left: -15px; width: 28px; height: 28px; border-radius: 50%; background: var(--mark); color: #fff; font: 800 16px/28px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px #fff; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgb(255 45 85 / .25); } }
+@media (prefers-reduced-motion: reduce) { .mk { animation: none; } }
+figcaption { text-align: center; font-size: 16px; color: var(--muted); margin-top: 8px; }
+.legend { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+.legend li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+.legend li > i { font-style: normal; width: 28px; height: 28px; border-radius: 50%; background: var(--mark); color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 15px; margin-top: 1px; }
+svg.pic { display: block; width: 100%; height: auto; max-width: 640px; margin: 14px auto; }
+.tabs { display: flex; gap: 8px; margin: 12px 0 0; }
+.tabs button { flex: 1; font: inherit; font-weight: 700; padding: 12px; border-radius: 14px 14px 0 0; border: 2px solid var(--line); border-bottom: 0; background: #eef1f6; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: #fff; color: var(--fg); border-color: var(--blue); }
+.tabpanel { border: 2px solid var(--blue); border-radius: 0 0 14px 14px; padding: 6px 14px 14px; }
+.tabpanel[hidden] { display: none; }
+.faq details { border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 10px 0; }
+.faq summary { font-weight: 700; cursor: pointer; }
+.back { display: block; text-align: center; background: var(--blue); color: #fff; text-decoration: none; font-weight: 800; font-size: 20px; padding: 16px; border-radius: 16px; margin: 10px 0; }
+.flow { display: flex; flex-wrap: wrap; gap: 8px 6px; justify-content: center; align-items: flex-start; margin: 16px 0; }
+.flow .c { width: 132px; text-align: center; font-weight: 700; font-size: 16px; line-height: 1.3; }
+.flow .c small { display: block; font-weight: 400; color: var(--muted); font-size: 15px; }
+.flow .ar { align-self: center; font-size: 24px; color: #94a3b8; margin-top: -24px; }
+.flow svg { display: block; width: 100%; height: auto; margin: 0 0 6px; }
+.dotc { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font-size: 34px; color: #fff; margin: 0 auto 6px; }
+.flow.day .c { width: 96px; }
+.tile3 { height: 86px; border-radius: 16px; display: grid; place-items: center; color: #fff; font-size: 38px; font-weight: 800; margin-bottom: 6px; }
+.chat { background: #eef1f6; border-radius: 20px; padding: 14px; margin: 14px 0; }
+.chat .who { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.chat .who i { font-style: normal; width: 40px; height: 40px; border-radius: 50%; background: var(--purple); color: #fff; display: grid; place-items: center; }
+.chat .who small { display: block; font-weight: 400; color: var(--muted); font-size: 14px; }
+.chat .msg { background: #fff; border-radius: 16px; padding: 12px 14px; margin: 10px 0 0 50px; border: 1px solid var(--line); word-break: break-all; }
+.chat .msg a { display: inline-block; border: 3px solid var(--mark); border-radius: 10px; padding: 2px 6px; margin-top: 6px; }
+.perm { max-width: 320px; margin: 14px auto; background: #fff; border: 2px solid var(--line); border-radius: 22px; padding: 18px; text-align: center; overflow-wrap: anywhere; hyphens: auto; box-shadow: 0 6px 18px rgb(0 0 0 / .08); }
+.perm .q { font-size: 18px; margin: 6px 0 14px; }
+.perm .bt { display: flex; gap: 10px; }
+.perm .bt span { flex: 1; min-width: 0; padding: 10px; border-radius: 12px; background: #eef1f6; color: #6b7280; }
+.perm .bt span.y { background: var(--blue); color: #fff; font-weight: 800; outline: 4px solid var(--mark); outline-offset: 3px; }
+.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 14px 0; }
+.states > div { border-radius: 18px; padding: 16px; text-align: center; font-size: 17px; }
+.states svg { width: 110px; height: 80px; display: block; margin: 0 auto 6px; }
+.states b { display: block; font-size: 19px; }
+.tacho { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin: 14px 0; text-align: center; }
+.tacho .scr { width: 170px; border-radius: 14px; padding: 14px; font: 800 30px ui-monospace, monospace; }
+.tacho small { display: block; font: 400 15px system-ui, sans-serif; color: var(--muted); margin-top: 6px; }
+@media (max-width: 520px) { .flow .ar { display: none; } .flow { gap: 14px 10px; } }
+@media (max-width: 420px) { figure { width: 100%; max-width: 290px; } body { font-size: 17px; } }
+.langbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 14px 0 0; }
+.langbar a { color: #fff; text-decoration: none; font-weight: 700; font-size: 15px; padding: 5px 10px; border-radius: 9px; border: 2px solid rgb(255 255 255 / .45); }
+.langbar a.on { background: #fff; color: var(--blue); border-color: #fff; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <img src="icon.svg" alt="">
+  <h1>Застосунок «Зміна водія»</h1>
+  <p>Інструкція: як встановити і як користуватися.<br>Це дуже просто! 🙂</p>
+  <nav class="langbar" aria-label="Language"><a href="help.html?l" lang="ru">RU</a><a href="help.uk.html" class="on" aria-current="page" lang="uk">UA</a><a href="help.pl.html" lang="pl">PL</a><a href="help.en.html" lang="en">EN</a><a href="help.de.html" lang="de">DE</a><a href="help.hu.html" lang="hu">HU</a><a href="help.ro.html" lang="ro">RO</a><a href="help.cs.html" lang="cs">CZ</a></nav>
+</header>
+
+<nav class="toc" aria-label="Зміст">
+  <a href="#install"><b>📲</b> 1. Встановити на телефон</a>
+  <a href="#screen"><b>👀</b> 2. Що на екрані</a>
+  <a href="#day"><b>🚚</b> 3. Мій робочий день</a>
+  <a href="#cloud"><b>☁️</b> 4. Немає інтернету</a>
+  <a href="#forgot"><b>⏰</b> 5. Забув натиснути</a>
+  <a href="#more"><b>📊</b> 6. Інші кнопки</a>
+  <a href="#rules"><b>✅</b> 7. Головні правила</a>
+  <a href="#faq"><b>❓</b> 8. Питання</a>
+</nav>
+
+<!-- ================= 1. УСТАНОВКА ================= -->
+<section id="install">
+  <h2><span class="n">1</span>Встановити на телефон</h2>
+  <p>Це потрібно зробити <b>один раз</b>. Займе 2 хвилини.</p>
+
+  <div class="step"><div class="k">1</div><div>
+    <p class="big">Отримайте посилання від диспетчера</p>
+    <p>Диспетчер надішле повідомлення у Viber, Telegram або SMS. У ньому є посилання. Це посилання — <b>тільки для вашої машини</b>.</p>
+    <div class="chat" role="img" aria-label="Повідомлення від диспетчера з посиланням">
+      <div class="who"><i>Д</i><div>Диспетчер<small>сьогодні, 08:00</small></div></div>
+      <div class="msg">Привіт! Застосунок для машини AA1234BB:<br><a href="#" onclick="return false">svietashovanton.github.io/driver/?code=AB23CD</a> 👈</div>
+    </div>
+  </div></div>
+
+  <div class="step"><div class="k">2</div><div>
+    <p class="big">Натисніть на посилання</p>
+    <p>Відкриється застосунок. Угорі буде номер вашої машини і ваше ім’я. Готово — телефон підключено! 🎉</p>
+    <p>Якщо застосунок просить <b>код</b> — впишіть код із повідомлення (6 літер і цифр, наприклад <b>AB23CD</b>) і натисніть <span class="btnlike b-blue">Підключити</span>.</p>
+    <div class="shots">
+      <figure><div class="phone"><img src="help/img/uk/01-connect.jpg" alt="① код ② «Підключити»" loading="lazy">
+        <i class="mk" data-n="1" style="left:9%;top:57.4%;width:82.1%;height:5.9%"></i>
+        <i class="mk" data-n="2" style="left:9%;top:68.1%;width:82.1%;height:5.9%"></i></div>
+        <figcaption>① код ② «Підключити»</figcaption></figure>
+    </div>
+  </div></div>
+
+  <div class="step"><div class="k">3</div><div>
+    <p class="big">Поставте значок на головний екран</p>
+    <p>Тоді застосунок відкриватиметься одним натисканням, як WhatsApp або Viber. Виберіть свій телефон:</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-and" aria-selected="true" aria-controls="p-and">🤖 Android</button>
+      <button role="tab" id="t-ios" aria-selected="false" aria-controls="p-ios">🍏 iPhone</button>
+    </div>
+    <div class="tabpanel" id="p-and" role="tabpanel" aria-labelledby="t-and">
+      <p><b>Браузер Chrome:</b> натисніть <b>⋮</b> (три крапки праворуч угорі) → <b>«Установити додаток»</b> або <b>«Додати на головний екран»</b> → <b>«Установити»</b>.</p>
+      <div class="flow" role="img" aria-label="Браузер Chrome: натисніть ⋮ (три крапки праворуч угорі) → «Установити додаток» або «Додати на головний екран» → «Установити».">
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="24" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="16" fill="#fff"/>
+          <rect x="14" y="16" width="152" height="44" rx="16" fill="#eef1f6"/><rect x="24" y="27" width="100" height="22" rx="11" fill="#fff"/>
+          <circle cx="148" cy="30" r="3.5" fill="#111"/><circle cx="148" cy="38" r="3.5" fill="#111"/><circle cx="148" cy="46" r="3.5" fill="#111"/>
+          <circle cx="148" cy="38" r="17" fill="none" stroke="#ff2d55" stroke-width="5"/>
+          <rect x="26" y="78" width="128" height="70" rx="12" fill="#16a34a" opacity=".85"/><rect x="26" y="158" width="60" height="70" rx="12" fill="#2563eb" opacity=".85"/><rect x="94" y="158" width="60" height="70" rx="12" fill="#ea7a0c" opacity=".85"/></svg>
+          ① Натисніть <b>⋮</b><small>праворуч угорі</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="24" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="16" fill="#f3f4f6"/>
+          <rect x="22" y="28" width="136" height="216" rx="10" fill="#fff" stroke="#d6dbe5"/>
+          <g fill="#cbd5e1"><rect x="34" y="46" width="90" height="12" rx="6"/><rect x="34" y="76" width="70" height="12" rx="6"/><rect x="34" y="106" width="80" height="12" rx="6"/><rect x="34" y="210" width="70" height="12" rx="6"/></g>
+          <rect x="28" y="134" width="124" height="60" rx="10" fill="#e8efff" stroke="#ff2d55" stroke-width="5"/>
+          <path d="M60 150 v18 M52 161 l8 8 l8 -8 M48 176 h24" stroke="#2563eb" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="82" y="152" width="58" height="10" rx="5" fill="#111827"/><rect x="82" y="168" width="44" height="10" rx="5" fill="#111827"/></svg>
+          ② «Установити додаток»<small>або «Додати на головний екран»</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="24" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="16" fill="#38bdf8"/>
+          <g opacity=".55" fill="#fff"><rect x="30" y="40" width="34" height="34" rx="9"/><rect x="73" y="40" width="34" height="34" rx="9"/><rect x="116" y="40" width="34" height="34" rx="9"/></g>
+          <image href="icon.svg" x="56" y="112" width="68" height="68"/><rect x="49" y="105" width="82" height="82" rx="20" fill="none" stroke="#ff2d55" stroke-width="5"/>
+          <text x="90" y="210" font-size="17" text-anchor="middle" fill="#fff" font-weight="700" font-family="system-ui">Зміна</text></svg>
+          ③ Готово! 🎉<small>значок на екрані</small></div>
+      </div>
+    </div>
+    <div class="tabpanel" id="p-ios" role="tabpanel" aria-labelledby="t-ios" hidden>
+      <p><b>Тільки браузер Safari:</b> натисніть <b>«Поширити»</b> (квадрат зі стрілкою вгору, внизу екрана) → прокрутіть униз → <b>«На початковий екран»</b> → <b>«Додати»</b> (праворуч угорі).</p>
+      <div class="flow" role="img" aria-label="Тільки браузер Safari: натисніть «Поширити» (квадрат зі стрілкою вгору, внизу екрана) → прокрутіть униз → «На початковий екран» → «Додати» (праворуч угорі).">
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="28" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="20" fill="#fff"/>
+          <rect x="26" y="40" width="128" height="70" rx="12" fill="#16a34a" opacity=".85"/><rect x="26" y="120" width="60" height="70" rx="12" fill="#2563eb" opacity=".85"/><rect x="94" y="120" width="60" height="70" rx="12" fill="#ea7a0c" opacity=".85"/>
+          <rect x="14" y="230" width="152" height="54" fill="#eef1f6"/>
+          <g fill="none" stroke="#2563eb" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M81 250 h-7 v22 h32 v-22 h-7"/><path d="M90 242 v20"/><path d="M83 249 l7 -7 l7 7"/></g>
+          <circle cx="90" cy="257" r="22" fill="none" stroke="#ff2d55" stroke-width="5"/></svg>
+          ① «Поширити»<small>квадрат зі стрілкою, внизу</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="28" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="20" fill="#f3f4f6"/>
+          <rect x="22" y="60" width="136" height="190" rx="12" fill="#fff"/>
+          <g fill="#cbd5e1"><rect x="34" y="78" width="80" height="12" rx="6"/><rect x="34" y="106" width="64" height="12" rx="6"/><rect x="34" y="220" width="70" height="12" rx="6"/></g>
+          <rect x="28" y="134" width="124" height="66" rx="10" fill="#e8efff" stroke="#ff2d55" stroke-width="5"/>
+          <rect x="40" y="150" width="70" height="10" rx="5" fill="#111827"/><rect x="40" y="168" width="52" height="10" rx="5" fill="#111827"/>
+          <rect x="120" y="152" width="22" height="22" rx="5" fill="none" stroke="#111827" stroke-width="2.6"/><path d="M131 157 v12 M125 163 h12" stroke="#111827" stroke-width="2.6"/></svg>
+          ② «На початковий екран»<small>прокрутіть униз</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="28" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="20" fill="#fff"/>
+          <rect x="24" y="34" width="50" height="10" rx="5" fill="#93c5fd"/>
+          <rect x="96" y="26" width="64" height="28" rx="9" fill="none" stroke="#ff2d55" stroke-width="5"/><rect x="104" y="35" width="48" height="10" rx="5" fill="#2563eb"/>
+          <image href="icon.svg" x="26" y="74" width="56" height="56"/><rect x="92" y="90" width="64" height="24" rx="6" fill="#eef1f6"/>
+          <text x="99" y="107" font-size="14" fill="#111827" font-family="system-ui">Зміна</text></svg>
+          ③ «Додати»<small>праворуч угорі</small></div>
+      </div>
+      <div class="tip"><b>💡</b><div>У Chrome на iPhone так не вийде. Відкрийте посилання саме в <b>Safari</b>.</div></div>
+    </div>
+  </div></div>
+
+  <div class="step"><div class="k">4</div><div>
+    <p class="big">Дозвольте «Місцезнаходження»</p>
+    <p>Коли ви вперше натиснете кнопку, телефон запитає про геолокацію. Натисніть <b>«Дозволити»</b> (або «Під час використання застосунку»). Так застосунок запише, де ви були.</p>
+    <div class="perm" role="img" aria-label="Дозволити доступ до місцезнаходження?">
+      <div style="font-size:34px">📍</div>
+      <div class="q">Дозволити доступ до місцезнаходження?</div>
+      <div class="bt"><span>Заборонити</span><span class="y">Дозволити</span></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- ================= 2. ЭКРАН ================= -->
+<section id="screen">
+  <h2><span class="n">2</span>Що на екрані</h2>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/uk/04-shift.jpg" alt="Головний екран" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:8.8%;width:91.8%;height:18.3%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:35.9%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="3" style="left:51.5%;top:35.9%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="4" style="left:4.1%;top:60.5%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="5" style="left:51.5%;top:60.5%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="6" style="left:4.1%;top:85.2%;width:91.8%;height:11.4%"></i>
+      <i class="mk" data-n="7" style="left:70.3%;top:1.7%;width:11.8%;height:5.5%"></i></div>
+      <figcaption>Головний екран</figcaption></figure>
+  </div>
+  <ul class="legend">
+    <li><i>1</i><div><b>Табличка зміни.</b> Зелена крапка — зміна триває. Видно, до котрої можна працювати.</div></li>
+    <li><i>2</i><div><span class="btnlike b-green">Почати зміну</span> — зранку, коли починаєте працювати.</div></li>
+    <li><i>3</i><div><span class="btnlike b-red">Завершити зміну</span> — увечері, коли закінчили.</div></li>
+    <li><i>4</i><div><span class="btnlike b-blue">Завантаження</span> — коли машину завантажили.</div></li>
+    <li><i>5</i><div><span class="btnlike b-orange">Розвантаження</span> — коли машину розвантажили.</div></li>
+    <li><i>6</i><div><span class="btnlike b-purple">Заправка</span> — коли заправили дизель або AdBlue.</div></li>
+    <li><i>7</i><div><b>Хмара ☁️</b> — показує, чи все надіслано диспетчеру. <a href="#cloud">Докладніше →</a></div></li>
+  </ul>
+  <div class="tip"><b>💡</b><div>Сіра (бліда) кнопка зараз не потрібна. Наприклад, поки зміна не почалася, не можна натиснути «Завантаження».</div></div>
+</section>
+
+<!-- ================= 3. ДЕНЬ ================= -->
+<section id="day">
+  <h2><span class="n">3</span>Мій робочий день</h2>
+  <p>Кожен день — однаково. Ось так:</p>
+  <div class="flow day" role="img" aria-label="Порядок дня: почати зміну, завантаження, розвантаження, заправка, закінчити зміну">
+    <div class="c"><div class="dotc" style="background:var(--green)">▶</div>Почати<small>зранку</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--blue)">📦</div>Завантаження<small>+ фото</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--orange)">📄</div>Розвантаження<small>+ фото</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--purple)">⛽</div>Заправка<small>коли треба</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--red)">■</div>Закінчити<small>увечері</small></div>
+  </div>
+  <p>Завантажень, розвантажень і заправок може бути скільки завгодно і в будь-якому порядку.</p>
+
+  <h3>Будь-яка кнопка — це 3 кроки</h3>
+  <div class="flow" role="img" aria-label="Будь-яка кнопка — це 3 кроки">
+    <div class="c"><div class="tile3" style="background:var(--blue)">👆</div>1. Натиснути кнопку</div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="tile3" style="background:#111827;font:800 26px ui-monospace,monospace">451057</div>2. Вписати км</div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="tile3" style="background:var(--blue);font-size:20px">Зберегти</div>3. Зберегти ✓</div>
+  </div>
+
+  <h3>Де взяти кілометри?</h3>
+  <p>Подивіться на приладову панель машини. Впишіть <b>усі цифри</b> пробігу — так, як на панелі.</p>
+  <svg class="pic" viewBox="0 0 640 210" role="img" aria-label="Де взяти кілометри?">
+    <rect x="40" y="10" width="560" height="190" rx="90" fill="#111827"/>
+    <circle cx="190" cy="105" r="70" fill="#1f2937" stroke="#374151" stroke-width="6"/><path d="M190 105 L150 60" stroke="#ef4444" stroke-width="6" stroke-linecap="round"/><text x="190" y="155" font-size="22" text-anchor="middle" fill="#9ca3af" font-family="system-ui">км/год</text>
+    <circle cx="450" cy="105" r="70" fill="#1f2937" stroke="#374151" stroke-width="6"/><path d="M450 105 L485 65" stroke="#ef4444" stroke-width="6" stroke-linecap="round"/><text x="450" y="155" font-size="22" text-anchor="middle" fill="#9ca3af" font-family="system-ui">об/хв</text>
+    <rect x="235" y="124" width="170" height="54" rx="8" fill="#000" stroke="#ff2d55" stroke-width="5"/>
+    <text x="320" y="164" font-size="36" text-anchor="middle" fill="#4ade80" font-weight="700" font-family="ui-monospace, monospace">451057</text>
+    <text x="320" y="112" font-size="20" text-anchor="middle" fill="#9ca3af" font-family="system-ui">одометр, км</text>
+  </svg>
+  <div class="tip"><b>💡</b><div>Під полем написано <b>«Попереднє значення»</b>. Нове число має бути <b>не менше</b>. Якщо застосунок підсвічує помилку — перевірте цифри.</div></div>
+
+  <h3><span class="btnlike b-green">Почати зміну</span></h3>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/uk/03-start.jpg" alt="① км з панелі ② «Зберегти»" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:73.5%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① км з панелі ② «Зберегти»</figcaption></figure>
+  </div>
+  <p>Натисніть <span class="btnlike b-green">Почати зміну</span> → впишіть км → <span class="btnlike b-blue">Зберегти</span>. Табличка стане зеленою: «Зміна триває».</p>
+  <p>Рядок із <b>📍 зеленими цифрами</b> — це GPS. Зачекайте кілька секунд, поки він стане зеленим.</p>
+
+  <h3><span class="btnlike b-blue">Завантаження</span> і <span class="btnlike b-orange">Розвантаження</span></h3>
+  <p>Натисніть кнопку → впишіть км → <b>сфотографуйте</b> → <span class="btnlike b-blue">Зберегти</span>.</p>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/uk/05-load.jpg" alt="① км ② «Камера» ③ «Зберегти»" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:55.7%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:70.2%;width:29.2%;height:6.4%"></i>
+      <i class="mk" data-n="3" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① км ② «Камера» ③ «Зберегти»</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/uk/06-load-photo.jpg" alt="Фото з’явилися ✓" loading="lazy">
+      <i class="mk" style="left:4.1%;top:70.2%;width:61.1%;height:13.5%"></i></div>
+      <figcaption>Фото з’явилися ✓</figcaption></figure>
+  </div>
+  <ul class="legend">
+    <li><i>📷</i><div><b>Камера</b> — сфотографувати зараз.</div></li>
+    <li><i>🖼</i><div><b>Галерея</b> — вибрати фото, яке ви вже зробили.</div></li>
+    <li><i>✕</i><div>Хрестик на фото — прибрати фото, якщо воно погане.</div></li>
+  </ul>
+  <p>Що фотографувати: <b>завантаження</b> — вантаж і документи, <b>розвантаження</b> — документи. Можна до 3 фото. Фото — за бажанням, але диспетчер буде радий 🙂</p>
+  <div class="tip"><b>💡</b><div>Місто запишеться саме — за GPS. Нічого писати не потрібно.</div></div>
+
+  <h3><span class="btnlike b-purple">Заправка</span></h3>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/uk/07-fuel.jpg" alt="① км ② дизель ③ AdBlue ④ фото чека ⑤ «Зберегти»" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:45.7%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:60%;width:44.6%;height:5.9%"></i>
+      <i class="mk" data-n="3" style="left:51.3%;top:60%;width:44.6%;height:5.9%"></i>
+      <i class="mk" data-n="4" style="left:4.1%;top:70.2%;width:29.2%;height:6.4%"></i>
+      <i class="mk" data-n="5" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① км ② дизель ③ AdBlue ④ фото чека ⑤ «Зберегти»</figcaption></figure>
+  </div>
+  <p>Літри дивіться на чеку. Якщо заправили тільки дизель — поле AdBlue залиште порожнім (і навпаки).</p>
+
+  <h3><span class="btnlike b-red">Завершити зміну</span></h3>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/uk/10-end.jpg" alt="① км ② «Зберегти»" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:73.5%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① км ② «Зберегти»</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/uk/12-after-end.jpg" alt="Зміну закінчено ✓" loading="lazy">
+      <i class="mk" style="left:4.1%;top:8.8%;width:91.8%;height:14%"></i></div>
+      <figcaption>Зміну закінчено ✓</figcaption></figure>
+  </div>
+  <p>Увечері: <span class="btnlike b-red">Завершити зміну</span> → км → <span class="btnlike b-blue">Зберегти</span>. Усе, відпочивайте! 😴</p>
+</section>
+
+<!-- ================= 4. ОБЛАКО ================= -->
+<section id="cloud">
+  <h2><span class="n">4</span>Немає інтернету? Не страшно!</h2>
+  <p>Натискайте кнопки як завжди. Телефон <b>усе запам’ятає</b> і сам надішле диспетчеру, коли з’явиться інтернет.</p>
+  <div class="states">
+    <div style="background:#ecfdf3;color:#166534"><svg viewBox="0 0 110 80"><path d="M30 68 a22 22 0 0 1 6 -43 a30 30 0 0 1 56 8 a19 19 0 0 1 7 35 z" fill="none" stroke="#16a34a" stroke-width="7" stroke-linejoin="round"/></svg><b>Хмара без цифри</b>усе надіслано 👍</div>
+    <div style="background:#fff7e6;color:#92400e"><svg viewBox="0 0 110 80"><path d="M30 68 a22 22 0 0 1 6 -43 a30 30 0 0 1 56 8 a19 19 0 0 1 7 35 z" fill="none" stroke="#ea7a0c" stroke-width="7" stroke-linejoin="round"/><circle cx="92" cy="18" r="16" fill="#facc15"/><text x="92" y="25" font-size="20" font-weight="800" text-anchor="middle" fill="#111827" font-family="system-ui">2</text></svg><b>Хмара з цифрою</b>2 записи чекають інтернету ⏳</div>
+  </div>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/uk/08-offline.jpg" alt="① цифра на хмарі ② «Немає зв’язку…»" loading="lazy">
+      <i class="mk" data-n="1" style="left:70.3%;top:1.7%;width:11.8%;height:5.5%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:86.8%;width:91.8%;height:10.8%"></i></div>
+      <figcaption>① цифра на хмарі ② «Немає зв’язку…»</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/uk/09-sent.jpg" alt="Інтернет є — цифра зникла ✓" loading="lazy">
+      <i class="mk" style="left:70.3%;top:1.7%;width:11.8%;height:5.5%"></i></div>
+      <figcaption>Інтернет є — цифра зникла ✓</figcaption></figure>
+  </div>
+  <p>Хочете надіслати швидше? Коли з’явиться інтернет — <b>натисніть на хмару</b>.</p>
+
+  <h3>Значки в журналі</h3>
+  <p>Унизу головного екрана — <b>Журнал</b>: усе, що ви натискали.</p>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/uk/13-journal.jpg" alt="Журнал" loading="lazy">
+      <i class="mk" style="left:4.1%;top:47.2%;width:91.8%;height:49.9%"></i></div>
+      <figcaption>Журнал</figcaption></figure>
+  </div>
+  <ul class="legend">
+    <li><i style="background:var(--green)">✓</i><div>Зелена галочка — <b>диспетчер уже бачить</b> запис.</div></li>
+    <li><i style="background:var(--yellow);color:#111">⏳</i><div>Годинник — запис <b>чекає інтернету</b>. Нічого робити не потрібно.</div></li>
+    <li><i style="background:var(--yellow);color:#111">📷</i><div>✓📷⏳ — запис надіслано, а <b>фото ще чекають</b>. Вони надішлються самі.</div></li>
+  </ul>
+</section>
+
+<!-- ================= 5. ЗАБЫЛ ================= -->
+<section id="forgot">
+  <h2><span class="n">5</span>Забув натиснути вчасно</h2>
+  <p>Наприклад, зміну в тахографі закрили о <b>15:00</b>, а в застосунку згадали тільки о <b>16:30</b>. Нічого страшного!</p>
+  <div class="tacho" role="img" aria-label="Наприклад, зміну в тахографі закрили о 15:00, а в застосунку згадали тільки о 16:30. Нічого страшного!">
+    <div><div class="scr" style="background:#0b3b2e;color:#4ade80">■ 15:00</div><small>тахограф</small></div>
+    <div style="font-size:30px;color:#94a3b8">➜</div>
+    <div><div class="scr" style="background:#fff;border:2px solid var(--line);color:var(--blue)"><s style="color:#9ca3af;font-size:18px">16:30</s><br>✎ 15:00</div><small>у застосунку</small></div>
+  </div>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/uk/10-end.jpg" alt="① «✎ Змінити час»" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:65.3%;width:32%;height:4.1%"></i></div>
+      <figcaption>① «✎ Змінити час»</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/uk/11-timefix.jpg" alt="② час із тахографа ③ «Зберегти»" loading="lazy">
+      <i class="mk" data-n="2" style="left:4.1%;top:58.6%;width:91.8%;height:5.8%"></i>
+      <i class="mk" data-n="3" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>② час із тахографа ③ «Зберегти»</figcaption></figure>
+  </div>
+  <p>Натисніть <span class="btnlike b-red">Завершити зміну</span> (або <span class="btnlike b-green">Почати зміну</span>) → <b>✎ Змінити час</b> → поставте час, як у тахографі → км → <span class="btnlike b-blue">Зберегти</span>.</p>
+  <p>Тоді паузи і час роботи порахуються правильно. У журналі такий запис матиме значок ✎.</p>
+</section>
+
+<!-- ================= 6. ЕЩЁ ================= -->
+<section id="more">
+  <h2><span class="n">6</span>Інші кнопки</h2>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/uk/02-main.jpg" alt="① статистика ② акаунт ③ правила" loading="lazy">
+      <i class="mk" data-n="1" style="left:56.4%;top:1.7%;width:11.8%;height:5.5%"></i>
+      <i class="mk" data-n="2" style="left:84.1%;top:1.7%;width:11.8%;height:5.5%"></i>
+      <i class="mk" data-n="3" style="left:4.1%;top:24.1%;width:91.8%;height:5.9%"></i></div>
+      <figcaption>① статистика ② акаунт ③ правила</figcaption></figure>
+  </div>
+  <h3>① 📊 Статистика</h3>
+  <p>Скільки кілометрів ви проїхали за тиждень і за місяць, скільки заправили. Усі дні по порядку.</p>
+  <div class="shots"><figure><div class="phone"><img src="help/img/uk/14-stats.jpg" alt="Статистика" loading="lazy"></div><figcaption>Статистика</figcaption></figure></div>
+  <h3>② 👤 Акаунт і мова</h3>
+  <p>Тут номер машини, ваше ім’я і <b>мова</b>: RU, UA, PL, EN, DE, HU, RO, CZ. Натисніть потрібну — застосунок перекладеться.</p>
+  <p>Там само кнопка <b>«📖 Інструкція»</b> — вона відкриває цю сторінку.</p>
+  <div class="shots"><figure><div class="phone"><img src="help/img/uk/16-account.jpg" alt="Мова. Червону кнопку внизу не чіпайте!" loading="lazy">
+    <i class="mk" style="left:32.8%;top:60.7%;width:63.1%;height:7.1%"></i>
+    <i class="mk" style="left:4.1%;top:91.7%;width:91.8%;height:6.2%;border-color:#111;box-shadow:none;animation:none"></i></div>
+    <figcaption>Мова. Червону кнопку внизу не чіпайте!</figcaption></figure></div>
+  <h3>③ 📘 Режим праці та відпочинку</h3>
+  <p>Правила для водіїв: скільки можна їхати, коли відпочивати. З картинками. Натисніть на тему, щоб відкрити.</p>
+  <div class="shots"><figure><div class="phone"><img src="help/img/uk/15-rules.jpg" alt="Режим праці та відпочинку" loading="lazy"></div><figcaption>Режим праці та відпочинку</figcaption></figure></div>
+</section>
+
+<!-- ================= 7. ПРАВИЛА ================= -->
+<section id="rules">
+  <h2><span class="n">7</span>Головні правила</h2>
+  <div class="ok"><b>✅</b><div>Натискайте кнопку <b>одразу</b>, коли щось сталося: почали, завантажилися, заправилися.</div></div>
+  <div class="ok"><b>✅</b><div>Вписуйте <b>правильні кілометри</b> з панелі машини.</div></div>
+  <div class="ok"><b>✅</b><div>Тримайте <b>GPS увімкненим</b>.</div></div>
+  <div class="warn"><b>⛔</b><div><b>Не видаляйте</b> застосунок і не очищайте браузер, поки на хмарі є цифра. Інакше ненадіслані записи зникнуть.</div></div>
+  <div class="warn"><b>⛔</b><div><b>Не натискайте «Відв’язати телефон»</b>, якщо диспетчер не просив.</div></div>
+  <div class="warn"><b>⛔</b><div>Не надсилайте своє посилання іншим людям. Воно тільки для вашої машини.</div></div>
+  <div class="tip"><b>📞</b><div>Щось незрозуміло або не працює? <b>Зателефонуйте диспетчеру.</b></div></div>
+</section>
+
+<!-- ================= 8. ВОПРОСЫ ================= -->
+<section id="faq" class="faq">
+  <h2><span class="n">8</span>Питання</h2>
+  <details><summary>Я помилився в кілометрах. Що робити?</summary><p>Сказати диспетчеру. Він виправить у таблиці. Видалити запис із телефона не можна.</p></details>
+  <details><summary>Кнопка сіра і не натискається.</summary><p>Отже, зараз вона не потрібна. Поки зміна не почалася — працює тільки «Почати зміну». Під час зміни «Почати зміну» сіра.</p></details>
+  <details><summary>Написано «Немає доступу до GPS».</summary><p>Увімкніть геолокацію в телефоні. Потім у налаштуваннях браузера дозвольте місцезнаходження для цього сайту. Записати подію можна і без GPS.</p></details>
+  <details><summary>Змінив телефон.</summary><p>На новому телефоні відкрийте те саме посилання від диспетчера і знову поставте значок на екран (<a href="#install">розділ 1</a>). Старі записи вже в диспетчера.</p></details>
+  <details><summary>Зник значок з екрана.</summary><p>Відкрийте посилання від диспетчера ще раз і зробіть <a href="#install">крок 3</a>.</p></details>
+  <details><summary>На хмарі цифра вже давно.</summary><p>Перевірте інтернет і натисніть на хмару. Якщо з’явився напис «Помилка сервера…» — зробіть знімок екрана і надішліть диспетчеру.</p></details>
+</section>
+
+<a class="back" href="./">← Відкрити застосунок</a>
+
+</main>
+<script>
+// вкладки Android / iPhone; по умолчанию — вкладка для этого телефона
+(function () {
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  function pick(id) {
+    tabs.forEach(t => { const on = t.id === id; t.setAttribute('aria-selected', on); document.getElementById(t.getAttribute('aria-controls')).hidden = !on; });
+  }
+  tabs.forEach(t => t.addEventListener('click', () => pick(t.id)));
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) pick('t-ios');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Útmutató sofőröknek</title>
+
+<meta name="theme-color" content="#1d4ed8">
+<link rel="icon" href="icon.svg">
+<style>
+:root {
+  --bg: #f4f6fb; --card: #fff; --fg: #111827; --muted: #5b6475; --line: #e3e7ef;
+  --blue: #2563eb; --green: #16a34a; --red: #dc2626; --orange: #ea7a0c; --purple: #7c3aed; --yellow: #facc15;
+  --mark: #ff2d55;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 0 16px 60px; }
+a { color: var(--blue); }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 26px; margin: 0 0 14px; display: flex; align-items: center; gap: 12px; }
+h2 .n { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-size: 22px; }
+h3 { font-size: 21px; margin: 26px 0 10px; }
+p { margin: 8px 0; }
+.hero { background: linear-gradient(135deg, #1d4ed8, #7c3aed); color: #fff; padding: 28px 16px 26px; margin: 0 -16px 22px; text-align: center; }
+.hero img { width: 76px; height: 76px; border-radius: 18px; box-shadow: 0 6px 18px rgb(0 0 0 / .25); }
+.hero p { font-size: 19px; opacity: .95; margin: 6px 0 0; }
+.toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 0 0 26px; }
+.toc a { display: flex; align-items: center; gap: 10px; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; text-decoration: none; color: var(--fg); font-weight: 600; }
+.toc a b { font-size: 26px; }
+section { background: var(--card); border-radius: 20px; padding: 22px 18px; margin: 0 0 22px; box-shadow: 0 1px 3px rgb(0 0 0 / .06); }
+.step { display: grid; grid-template-columns: 40px 1fr; gap: 12px; margin: 18px 0; }
+.step > .k { width: 40px; height: 40px; border-radius: 12px; background: #e8efff; color: var(--blue); font-weight: 800; font-size: 20px; display: grid; place-items: center; }
+.step > div > p:first-child { margin-top: 6px; }
+.big { font-size: 20px; font-weight: 700; }
+.btnlike { display: inline-block; padding: 1px 10px; border-radius: 8px; color: #fff; font-weight: 700; white-space: nowrap; font-size: .95em; }
+.b-blue { background: var(--blue); } .b-green { background: var(--green); } .b-red { background: var(--red); }
+.b-orange { background: var(--orange); } .b-purple { background: var(--purple); } .b-gray { background: #6b7280; }
+.tip, .warn, .ok { border-radius: 14px; padding: 12px 14px; margin: 14px 0; display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: start; }
+.tip { background: #eef5ff; } .warn { background: #fff1f1; } .ok { background: #ecfdf3; }
+.tip > b, .warn > b, .ok > b { font-size: 26px; line-height: 1.1; }
+
+/* телефон со скриншотом */
+.shots { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; margin: 16px 0; }
+figure { margin: 0; width: 250px; max-width: 100%; }
+.phone { position: relative; border: 9px solid #1f2430; border-radius: 34px; overflow: hidden; background: #000; box-shadow: 0 8px 22px rgb(0 0 0 / .18); }
+.phone img { display: block; width: 100%; height: auto; }
+.mk { position: absolute; border: 4px solid var(--mark); border-radius: 14px; box-shadow: 0 0 0 3px rgb(255 255 255 / .85); animation: pulse 1.6s ease-in-out infinite; }
+.mk[data-n]::after { content: attr(data-n); position: absolute; top: -15px; left: -15px; width: 28px; height: 28px; border-radius: 50%; background: var(--mark); color: #fff; font: 800 16px/28px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px #fff; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgb(255 45 85 / .25); } }
+@media (prefers-reduced-motion: reduce) { .mk { animation: none; } }
+figcaption { text-align: center; font-size: 16px; color: var(--muted); margin-top: 8px; }
+.legend { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+.legend li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+.legend li > i { font-style: normal; width: 28px; height: 28px; border-radius: 50%; background: var(--mark); color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 15px; margin-top: 1px; }
+svg.pic { display: block; width: 100%; height: auto; max-width: 640px; margin: 14px auto; }
+.tabs { display: flex; gap: 8px; margin: 12px 0 0; }
+.tabs button { flex: 1; font: inherit; font-weight: 700; padding: 12px; border-radius: 14px 14px 0 0; border: 2px solid var(--line); border-bottom: 0; background: #eef1f6; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: #fff; color: var(--fg); border-color: var(--blue); }
+.tabpanel { border: 2px solid var(--blue); border-radius: 0 0 14px 14px; padding: 6px 14px 14px; }
+.tabpanel[hidden] { display: none; }
+.faq details { border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 10px 0; }
+.faq summary { font-weight: 700; cursor: pointer; }
+.back { display: block; text-align: center; background: var(--blue); color: #fff; text-decoration: none; font-weight: 800; font-size: 20px; padding: 16px; border-radius: 16px; margin: 10px 0; }
+.flow { display: flex; flex-wrap: wrap; gap: 8px 6px; justify-content: center; align-items: flex-start; margin: 16px 0; }
+.flow .c { width: 132px; text-align: center; font-weight: 700; font-size: 16px; line-height: 1.3; }
+.flow .c small { display: block; font-weight: 400; color: var(--muted); font-size: 15px; }
+.flow .ar { align-self: center; font-size: 24px; color: #94a3b8; margin-top: -24px; }
+.flow svg { display: block; width: 100%; height: auto; margin: 0 0 6px; }
+.dotc { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font-size: 34px; color: #fff; margin: 0 auto 6px; }
+.flow.day .c { width: 96px; }
+.tile3 { height: 86px; border-radius: 16px; display: grid; place-items: center; color: #fff; font-size: 38px; font-weight: 800; margin-bottom: 6px; }
+.chat { background: #eef1f6; border-radius: 20px; padding: 14px; margin: 14px 0; }
+.chat .who { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.chat .who i { font-style: normal; width: 40px; height: 40px; border-radius: 50%; background: var(--purple); color: #fff; display: grid; place-items: center; }
+.chat .who small { display: block; font-weight: 400; color: var(--muted); font-size: 14px; }
+.chat .msg { background: #fff; border-radius: 16px; padding: 12px 14px; margin: 10px 0 0 50px; border: 1px solid var(--line); word-break: break-all; }
+.chat .msg a { display: inline-block; border: 3px solid var(--mark); border-radius: 10px; padding: 2px 6px; margin-top: 6px; }
+.perm { max-width: 320px; margin: 14px auto; background: #fff; border: 2px solid var(--line); border-radius: 22px; padding: 18px; text-align: center; overflow-wrap: anywhere; hyphens: auto; box-shadow: 0 6px 18px rgb(0 0 0 / .08); }
+.perm .q { font-size: 18px; margin: 6px 0 14px; }
+.perm .bt { display: flex; gap: 10px; }
+.perm .bt span { flex: 1; min-width: 0; padding: 10px; border-radius: 12px; background: #eef1f6; color: #6b7280; }
+.perm .bt span.y { background: var(--blue); color: #fff; font-weight: 800; outline: 4px solid var(--mark); outline-offset: 3px; }
+.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 14px 0; }
+.states > div { border-radius: 18px; padding: 16px; text-align: center; font-size: 17px; }
+.states svg { width: 110px; height: 80px; display: block; margin: 0 auto 6px; }
+.states b { display: block; font-size: 19px; }
+.tacho { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin: 14px 0; text-align: center; }
+.tacho .scr { width: 170px; border-radius: 14px; padding: 14px; font: 800 30px ui-monospace, monospace; }
+.tacho small { display: block; font: 400 15px system-ui, sans-serif; color: var(--muted); margin-top: 6px; }
+@media (max-width: 520px) { .flow .ar { display: none; } .flow { gap: 14px 10px; } }
+@media (max-width: 420px) { figure { width: 100%; max-width: 290px; } body { font-size: 17px; } }
+.langbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 14px 0 0; }
+.langbar a { color: #fff; text-decoration: none; font-weight: 700; font-size: 15px; padding: 5px 10px; border-radius: 9px; border: 2px solid rgb(255 255 255 / .45); }
+.langbar a.on { background: #fff; color: var(--blue); border-color: #fff; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <img src="icon.svg" alt="">
+  <h1>A „Sofőr műszak” alkalmazás</h1>
+  <p>Útmutató: hogyan kell telepíteni és használni.<br>Nagyon egyszerű! 🙂</p>
+  <nav class="langbar" aria-label="Language"><a href="help.html?l" lang="ru">RU</a><a href="help.uk.html" lang="uk">UA</a><a href="help.pl.html" lang="pl">PL</a><a href="help.en.html" lang="en">EN</a><a href="help.de.html" lang="de">DE</a><a href="help.hu.html" class="on" aria-current="page" lang="hu">HU</a><a href="help.ro.html" lang="ro">RO</a><a href="help.cs.html" lang="cs">CZ</a></nav>
+</header>
+
+<nav class="toc" aria-label="Tartalom">
+  <a href="#install"><b>📲</b> 1. Telepítés a telefonra</a>
+  <a href="#screen"><b>👀</b> 2. Mi van a képernyőn</a>
+  <a href="#day"><b>🚚</b> 3. A munkanapom</a>
+  <a href="#cloud"><b>☁️</b> 4. Nincs internet</a>
+  <a href="#forgot"><b>⏰</b> 5. Elfelejtettem megnyomni</a>
+  <a href="#more"><b>📊</b> 6. További gombok</a>
+  <a href="#rules"><b>✅</b> 7. A legfontosabb szabályok</a>
+  <a href="#faq"><b>❓</b> 8. Kérdések</a>
+</nav>
+
+<!-- ================= 1. УСТАНОВКА ================= -->
+<section id="install">
+  <h2><span class="n">1</span>Telepítés a telefonra</h2>
+  <p>Ezt <b>csak egyszer</b> kell megcsinálni. 2 percig tart.</p>
+
+  <div class="step"><div class="k">1</div><div>
+    <p class="big">Kérje el a linket a diszpécsertől</p>
+    <p>A diszpécser üzenetet küld Viberen, Telegramon vagy SMS-ben. Benne van egy link. Ez a link <b>csak az Ön járművéhez</b> tartozik.</p>
+    <div class="chat" role="img" aria-label="Üzenet a diszpécsertől linkkel">
+      <div class="who"><i>D</i><div>Diszpécser<small>ma, 08:00</small></div></div>
+      <div class="msg">Szia! Itt az alkalmazás az AA1234BB járműhöz:<br><a href="#" onclick="return false">svietashovanton.github.io/driver/?code=AB23CD</a> 👈</div>
+    </div>
+  </div></div>
+
+  <div class="step"><div class="k">2</div><div>
+    <p class="big">Koppintson a linkre</p>
+    <p>Megnyílik az alkalmazás. Fent látja a jármű rendszámát és a nevét. Kész — a telefon csatlakoztatva! 🎉</p>
+    <p>Ha az alkalmazás <b>kódot</b> kér, írja be az üzenetben lévő kódot (6 betű és szám, például <b>AB23CD</b>), és koppintson: <span class="btnlike b-blue">Csatlakozás</span>.</p>
+    <div class="shots">
+      <figure><div class="phone"><img src="help/img/hu/01-connect.jpg" alt="① kód ② „Csatlakozás”" loading="lazy">
+        <i class="mk" data-n="1" style="left:9%;top:57.4%;width:82.1%;height:5.9%"></i>
+        <i class="mk" data-n="2" style="left:9%;top:68.1%;width:82.1%;height:5.9%"></i></div>
+        <figcaption>① kód ② „Csatlakozás”</figcaption></figure>
+    </div>
+  </div></div>
+
+  <div class="step"><div class="k">3</div><div>
+    <p class="big">Tegye az ikont a kezdőképernyőre</p>
+    <p>Így az alkalmazás egy koppintással megnyílik, mint a WhatsApp vagy a Viber. Válassza ki a telefonját:</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-and" aria-selected="true" aria-controls="p-and">🤖 Android</button>
+      <button role="tab" id="t-ios" aria-selected="false" aria-controls="p-ios">🍏 iPhone</button>
+    </div>
+    <div class="tabpanel" id="p-and" role="tabpanel" aria-labelledby="t-and">
+      <p><b>Chrome böngésző:</b> koppintson a <b>⋮</b> gombra (három pont, jobbra fent) → <b>„Alkalmazás telepítése”</b> vagy <b>„Hozzáadás a kezdőképernyőhöz”</b> → <b>„Telepítés”</b>.</p>
+      <div class="flow" role="img" aria-label="Chrome böngésző: koppintson a ⋮ gombra (három pont, jobbra fent) → „Alkalmazás telepítése” vagy „Hozzáadás a kezdőképernyőhöz” → „Telepítés”.">
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="24" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="16" fill="#fff"/>
+          <rect x="14" y="16" width="152" height="44" rx="16" fill="#eef1f6"/><rect x="24" y="27" width="100" height="22" rx="11" fill="#fff"/>
+          <circle cx="148" cy="30" r="3.5" fill="#111"/><circle cx="148" cy="38" r="3.5" fill="#111"/><circle cx="148" cy="46" r="3.5" fill="#111"/>
+          <circle cx="148" cy="38" r="17" fill="none" stroke="#ff2d55" stroke-width="5"/>
+          <rect x="26" y="78" width="128" height="70" rx="12" fill="#16a34a" opacity=".85"/><rect x="26" y="158" width="60" height="70" rx="12" fill="#2563eb" opacity=".85"/><rect x="94" y="158" width="60" height="70" rx="12" fill="#ea7a0c" opacity=".85"/></svg>
+          ① <b>⋮</b> gomb<small>jobbra fent</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="24" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="16" fill="#f3f4f6"/>
+          <rect x="22" y="28" width="136" height="216" rx="10" fill="#fff" stroke="#d6dbe5"/>
+          <g fill="#cbd5e1"><rect x="34" y="46" width="90" height="12" rx="6"/><rect x="34" y="76" width="70" height="12" rx="6"/><rect x="34" y="106" width="80" height="12" rx="6"/><rect x="34" y="210" width="70" height="12" rx="6"/></g>
+          <rect x="28" y="134" width="124" height="60" rx="10" fill="#e8efff" stroke="#ff2d55" stroke-width="5"/>
+          <path d="M60 150 v18 M52 161 l8 8 l8 -8 M48 176 h24" stroke="#2563eb" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="82" y="152" width="58" height="10" rx="5" fill="#111827"/><rect x="82" y="168" width="44" height="10" rx="5" fill="#111827"/></svg>
+          ② „Alkalmazás telepítése”<small>vagy „Hozzáadás a kezdőképernyőhöz”</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="24" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="16" fill="#38bdf8"/>
+          <g opacity=".55" fill="#fff"><rect x="30" y="40" width="34" height="34" rx="9"/><rect x="73" y="40" width="34" height="34" rx="9"/><rect x="116" y="40" width="34" height="34" rx="9"/></g>
+          <image href="icon.svg" x="56" y="112" width="68" height="68"/><rect x="49" y="105" width="82" height="82" rx="20" fill="none" stroke="#ff2d55" stroke-width="5"/>
+          <text x="90" y="210" font-size="17" text-anchor="middle" fill="#fff" font-weight="700" font-family="system-ui">Műszak</text></svg>
+          ③ Kész! 🎉<small>ikon a képernyőn</small></div>
+      </div>
+    </div>
+    <div class="tabpanel" id="p-ios" role="tabpanel" aria-labelledby="t-ios" hidden>
+      <p><b>Csak Safari böngésző:</b> koppintson a <b>„Megosztás”</b> gombra (négyzet felfelé mutató nyíllal, lent) → görgessen le → <b>„Főképernyőhöz adás”</b> → <b>„Hozzáadás”</b> (jobbra fent).</p>
+      <div class="flow" role="img" aria-label="Csak Safari böngésző: koppintson a „Megosztás” gombra (négyzet felfelé mutató nyíllal, lent) → görgessen le → „Főképernyőhöz adás” → „Hozzáadás” (jobbra fent).">
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="28" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="20" fill="#fff"/>
+          <rect x="26" y="40" width="128" height="70" rx="12" fill="#16a34a" opacity=".85"/><rect x="26" y="120" width="60" height="70" rx="12" fill="#2563eb" opacity=".85"/><rect x="94" y="120" width="60" height="70" rx="12" fill="#ea7a0c" opacity=".85"/>
+          <rect x="14" y="230" width="152" height="54" fill="#eef1f6"/>
+          <g fill="none" stroke="#2563eb" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M81 250 h-7 v22 h32 v-22 h-7"/><path d="M90 242 v20"/><path d="M83 249 l7 -7 l7 7"/></g>
+          <circle cx="90" cy="257" r="22" fill="none" stroke="#ff2d55" stroke-width="5"/></svg>
+          ① „Megosztás”<small>négyzet nyíllal, lent</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="28" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="20" fill="#f3f4f6"/>
+          <rect x="22" y="60" width="136" height="190" rx="12" fill="#fff"/>
+          <g fill="#cbd5e1"><rect x="34" y="78" width="80" height="12" rx="6"/><rect x="34" y="106" width="64" height="12" rx="6"/><rect x="34" y="220" width="70" height="12" rx="6"/></g>
+          <rect x="28" y="134" width="124" height="66" rx="10" fill="#e8efff" stroke="#ff2d55" stroke-width="5"/>
+          <rect x="40" y="150" width="70" height="10" rx="5" fill="#111827"/><rect x="40" y="168" width="52" height="10" rx="5" fill="#111827"/>
+          <rect x="120" y="152" width="22" height="22" rx="5" fill="none" stroke="#111827" stroke-width="2.6"/><path d="M131 157 v12 M125 163 h12" stroke="#111827" stroke-width="2.6"/></svg>
+          ② „Főképernyőhöz adás”<small>görgessen le</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="28" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="20" fill="#fff"/>
+          <rect x="24" y="34" width="50" height="10" rx="5" fill="#93c5fd"/>
+          <rect x="96" y="26" width="64" height="28" rx="9" fill="none" stroke="#ff2d55" stroke-width="5"/><rect x="104" y="35" width="48" height="10" rx="5" fill="#2563eb"/>
+          <image href="icon.svg" x="26" y="74" width="56" height="56"/><rect x="92" y="90" width="64" height="24" rx="6" fill="#eef1f6"/>
+          <text x="99" y="107" font-size="14" fill="#111827" font-family="system-ui">Műszak</text></svg>
+          ③ „Hozzáadás”<small>jobbra fent</small></div>
+      </div>
+      <div class="tip"><b>💡</b><div>iPhone-on a Chrome-ban ez nem működik. A linket a <b>Safariban</b> nyissa meg.</div></div>
+    </div>
+  </div></div>
+
+  <div class="step"><div class="k">4</div><div>
+    <p class="big">Engedélyezze a „Helymeghatározást”</p>
+    <p>Amikor először megnyom egy gombot, a telefon rákérdez a helyre. Koppintson az <b>„Engedélyezés”</b> gombra (vagy „Az app használata közben”). Így az alkalmazás rögzíti, hol járt.</p>
+    <div class="perm" role="img" aria-label="Engedélyezi a hozzáférést a helyadatokhoz?">
+      <div style="font-size:34px">📍</div>
+      <div class="q">Engedélyezi a hozzáférést a helyadatokhoz?</div>
+      <div class="bt"><span>Tiltás</span><span class="y">Engedélyezés</span></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- ================= 2. ЭКРАН ================= -->
+<section id="screen">
+  <h2><span class="n">2</span>Mi van a képernyőn</h2>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/hu/04-shift.jpg" alt="Főképernyő" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:8.8%;width:91.8%;height:15.8%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:33.4%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="3" style="left:51.5%;top:33.4%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="4" style="left:4.1%;top:58.1%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="5" style="left:51.5%;top:58.1%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="6" style="left:4.1%;top:82.7%;width:91.8%;height:11.4%"></i>
+      <i class="mk" data-n="7" style="left:70.3%;top:1.7%;width:11.8%;height:5.5%"></i></div>
+      <figcaption>Főképernyő</figcaption></figure>
+  </div>
+  <ul class="legend">
+    <li><i>1</i><div><b>Műszak panel.</b> Zöld pont — a műszak folyik. Látszik, meddig lehet dolgozni.</div></li>
+    <li><i>2</i><div><span class="btnlike b-green">Műszak kezdése</span> — reggel, amikor elkezd dolgozni.</div></li>
+    <li><i>3</i><div><span class="btnlike b-red">Műszak vége</span> — este, amikor befejezte.</div></li>
+    <li><i>4</i><div><span class="btnlike b-blue">Rakodás</span> — amikor a járművet megrakták.</div></li>
+    <li><i>5</i><div><span class="btnlike b-orange">Lerakodás</span> — amikor a járművet lerakodták.</div></li>
+    <li><i>6</i><div><span class="btnlike b-purple">Tankolás</span> — amikor dízelt vagy AdBlue-t tankolt.</div></li>
+    <li><i>7</i><div><b>Felhő ☁️</b> — mutatja, hogy minden elment-e a diszpécsernek. <a href="#cloud">Bővebben →</a></div></li>
+  </ul>
+  <div class="tip"><b>💡</b><div>A szürke (halvány) gombra most nincs szükség. Például a műszak kezdete előtt nem lehet megnyomni ezt: „Rakodás”.</div></div>
+</section>
+
+<!-- ================= 3. ДЕНЬ ================= -->
+<section id="day">
+  <h2><span class="n">3</span>A munkanapom</h2>
+  <p>Minden nap ugyanígy megy:</p>
+  <div class="flow day" role="img" aria-label="A nap sorrendje: műszak kezdése, rakodás, lerakodás, tankolás, műszak vége">
+    <div class="c"><div class="dotc" style="background:var(--green)">▶</div>Kezdés<small>reggel</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--blue)">📦</div>Rakodás<small>+ fotók</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--orange)">📄</div>Lerakodás<small>+ fotók</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--purple)">⛽</div>Tankolás<small>ha kell</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--red)">■</div>Befejezés<small>este</small></div>
+  </div>
+  <p>Rakodás, lerakodás és tankolás bármennyi lehet, bármilyen sorrendben.</p>
+
+  <h3>Minden gomb 3 lépés</h3>
+  <div class="flow" role="img" aria-label="Minden gomb 3 lépés">
+    <div class="c"><div class="tile3" style="background:var(--blue)">👆</div>1. Gomb megnyomása</div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="tile3" style="background:#111827;font:800 26px ui-monospace,monospace">451057</div>2. km beírása</div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="tile3" style="background:var(--blue);font-size:20px">Mentés</div>3. Mentés ✓</div>
+  </div>
+
+  <h3>Honnan veszem a kilométert?</h3>
+  <p>Nézzen a jármű műszerfalára. Írja be a futásteljesítmény <b>összes számjegyét</b> — pontosan úgy, ahogy ott látja.</p>
+  <svg class="pic" viewBox="0 0 640 210" role="img" aria-label="Honnan veszem a kilométert?">
+    <rect x="40" y="10" width="560" height="190" rx="90" fill="#111827"/>
+    <circle cx="190" cy="105" r="70" fill="#1f2937" stroke="#374151" stroke-width="6"/><path d="M190 105 L150 60" stroke="#ef4444" stroke-width="6" stroke-linecap="round"/><text x="190" y="155" font-size="22" text-anchor="middle" fill="#9ca3af" font-family="system-ui">km/h</text>
+    <circle cx="450" cy="105" r="70" fill="#1f2937" stroke="#374151" stroke-width="6"/><path d="M450 105 L485 65" stroke="#ef4444" stroke-width="6" stroke-linecap="round"/><text x="450" y="155" font-size="22" text-anchor="middle" fill="#9ca3af" font-family="system-ui">f/perc</text>
+    <rect x="235" y="124" width="170" height="54" rx="8" fill="#000" stroke="#ff2d55" stroke-width="5"/>
+    <text x="320" y="164" font-size="36" text-anchor="middle" fill="#4ade80" font-weight="700" font-family="ui-monospace, monospace">451057</text>
+    <text x="320" y="112" font-size="20" text-anchor="middle" fill="#9ca3af" font-family="system-ui">kilométeróra, km</text>
+  </svg>
+  <div class="tip"><b>💡</b><div>A mező alatt ez áll: <b>„Előző érték”</b>. Az új szám <b>nem lehet kisebb</b>. Ha az alkalmazás hibát jelez, ellenőrizze a számokat.</div></div>
+
+  <h3><span class="btnlike b-green">Műszak kezdése</span></h3>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/hu/03-start.jpg" alt="① km a műszerfalról ② „Mentés”" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:73.5%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① km a műszerfalról ② „Mentés”</figcaption></figure>
+  </div>
+  <p>Koppintson: <span class="btnlike b-green">Műszak kezdése</span> → írja be a km-t → <span class="btnlike b-blue">Mentés</span>. A panel zöld lesz: „Műszak … óta”.</p>
+  <p>A <b>📍 zöld számokkal</b> írt sor a GPS. Várjon pár másodpercet, amíg zöld lesz.</p>
+
+  <h3><span class="btnlike b-blue">Rakodás</span> és <span class="btnlike b-orange">Lerakodás</span></h3>
+  <p>Nyomja meg a gombot → írja be a km-t → <b>fényképezzen</b> → <span class="btnlike b-blue">Mentés</span>.</p>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/hu/05-load.jpg" alt="① km ② „Kamera” ③ „Mentés”" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:55.7%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:70.2%;width:29.2%;height:6.4%"></i>
+      <i class="mk" data-n="3" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① km ② „Kamera” ③ „Mentés”</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/hu/06-load-photo.jpg" alt="Megjelentek a fotók ✓" loading="lazy">
+      <i class="mk" style="left:4.1%;top:70.2%;width:61.1%;height:13.5%"></i></div>
+      <figcaption>Megjelentek a fotók ✓</figcaption></figure>
+  </div>
+  <ul class="legend">
+    <li><i>📷</i><div><b>Kamera</b> — fotó készítése most.</div></li>
+    <li><i>🖼</i><div><b>Galéria</b> — már elkészült fotó kiválasztása.</div></li>
+    <li><i>✕</i><div>A fotón lévő X-szel törölheti a rossz fotót.</div></li>
+  </ul>
+  <p>Mit kell fényképezni: <b>rakodás</b> — a rakományt és a dokumentumokat, <b>lerakodás</b> — a dokumentumokat. Legfeljebb 3 fotó. A fotó nem kötelező, de a diszpécser örülni fog 🙂</p>
+  <div class="tip"><b>💡</b><div>A település magától rögzül a GPS alapján. Semmit nem kell írni.</div></div>
+
+  <h3><span class="btnlike b-purple">Tankolás</span></h3>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/hu/07-fuel.jpg" alt="① km ② dízel ③ AdBlue ④ blokk fotója ⑤ „Mentés”" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:45.7%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:60%;width:44.6%;height:5.9%"></i>
+      <i class="mk" data-n="3" style="left:51.3%;top:60%;width:44.6%;height:5.9%"></i>
+      <i class="mk" data-n="4" style="left:4.1%;top:70.2%;width:29.2%;height:6.4%"></i>
+      <i class="mk" data-n="5" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① km ② dízel ③ AdBlue ④ blokk fotója ⑤ „Mentés”</figcaption></figure>
+  </div>
+  <p>A litereket a blokkon találja. Ha csak dízelt tankolt, az AdBlue mezőt hagyja üresen (és fordítva).</p>
+
+  <h3><span class="btnlike b-red">Műszak vége</span></h3>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/hu/10-end.jpg" alt="① km ② „Mentés”" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:73.5%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① km ② „Mentés”</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/hu/12-after-end.jpg" alt="Műszak befejezve ✓" loading="lazy">
+      <i class="mk" style="left:4.1%;top:8.8%;width:91.8%;height:11.6%"></i></div>
+      <figcaption>Műszak befejezve ✓</figcaption></figure>
+  </div>
+  <p>Este: <span class="btnlike b-red">Műszak vége</span> → km → <span class="btnlike b-blue">Mentés</span>. Ennyi, pihenjen! 😴</p>
+</section>
+
+<!-- ================= 4. ОБЛАКО ================= -->
+<section id="cloud">
+  <h2><span class="n">4</span>Nincs internet? Semmi baj!</h2>
+  <p>Nyomja a gombokat a szokott módon. A telefon <b>mindent megjegyez</b>, és magától elküldi a diszpécsernek, amikor lesz internet.</p>
+  <div class="states">
+    <div style="background:#ecfdf3;color:#166534"><svg viewBox="0 0 110 80"><path d="M30 68 a22 22 0 0 1 6 -43 a30 30 0 0 1 56 8 a19 19 0 0 1 7 35 z" fill="none" stroke="#16a34a" stroke-width="7" stroke-linejoin="round"/></svg><b>Felhő szám nélkül</b>minden elküldve 👍</div>
+    <div style="background:#fff7e6;color:#92400e"><svg viewBox="0 0 110 80"><path d="M30 68 a22 22 0 0 1 6 -43 a30 30 0 0 1 56 8 a19 19 0 0 1 7 35 z" fill="none" stroke="#ea7a0c" stroke-width="7" stroke-linejoin="round"/><circle cx="92" cy="18" r="16" fill="#facc15"/><text x="92" y="25" font-size="20" font-weight="800" text-anchor="middle" fill="#111827" font-family="system-ui">2</text></svg><b>Felhő számmal</b>2 bejegyzés internetre vár ⏳</div>
+  </div>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/hu/08-offline.jpg" alt="① szám a felhőn ② „Nincs kapcsolat…”" loading="lazy">
+      <i class="mk" data-n="1" style="left:70.3%;top:1.7%;width:11.8%;height:5.5%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:86.8%;width:91.8%;height:10.8%"></i></div>
+      <figcaption>① szám a felhőn ② „Nincs kapcsolat…”</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/hu/09-sent.jpg" alt="Van internet — a szám eltűnt ✓" loading="lazy">
+      <i class="mk" style="left:70.3%;top:1.7%;width:11.8%;height:5.5%"></i></div>
+      <figcaption>Van internet — a szám eltűnt ✓</figcaption></figure>
+  </div>
+  <p>Gyorsabban küldené? Amikor lesz internet, <b>koppintson a felhőre</b>.</p>
+
+  <h3>Jelek a naplóban</h3>
+  <p>A főképernyő alján van a <b>Napló</b>: minden, amit megnyomott.</p>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/hu/13-journal.jpg" alt="Napló" loading="lazy">
+      <i class="mk" style="left:4.1%;top:47.2%;width:91.8%;height:49.9%"></i></div>
+      <figcaption>Napló</figcaption></figure>
+  </div>
+  <ul class="legend">
+    <li><i style="background:var(--green)">✓</i><div>Zöld pipa — <b>a diszpécser már látja</b> a bejegyzést.</div></li>
+    <li><i style="background:var(--yellow);color:#111">⏳</i><div>Homokóra — a bejegyzés <b>internetre vár</b>. Semmit nem kell tenni.</div></li>
+    <li><i style="background:var(--yellow);color:#111">📷</i><div>✓📷⏳ — a bejegyzés elment, de <b>a fotók még várnak</b>. Maguktól elmennek.</div></li>
+  </ul>
+</section>
+
+<!-- ================= 5. ЗАБЫЛ ================= -->
+<section id="forgot">
+  <h2><span class="n">5</span>Elfelejtettem időben megnyomni</h2>
+  <p>Például a műszakot a tachográfon <b>15:00</b>-kor zárta le, de az alkalmazás csak <b>16:30</b>-kor jutott eszébe. Semmi baj!</p>
+  <div class="tacho" role="img" aria-label="Például a műszakot a tachográfon 15:00-kor zárta le, de az alkalmazás csak 16:30-kor jutott eszébe. Semmi baj!">
+    <div><div class="scr" style="background:#0b3b2e;color:#4ade80">■ 15:00</div><small>tachográf</small></div>
+    <div style="font-size:30px;color:#94a3b8">➜</div>
+    <div><div class="scr" style="background:#fff;border:2px solid var(--line);color:var(--blue)"><s style="color:#9ca3af;font-size:18px">16:30</s><br>✎ 15:00</div><small>az alkalmazásban</small></div>
+  </div>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/hu/10-end.jpg" alt="① „✎ Idő módosítása”" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:65.3%;width:36.8%;height:4.1%"></i></div>
+      <figcaption>① „✎ Idő módosítása”</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/hu/11-timefix.jpg" alt="② idő a tachográfról ③ „Mentés”" loading="lazy">
+      <i class="mk" data-n="2" style="left:4.1%;top:58.6%;width:91.8%;height:5.8%"></i>
+      <i class="mk" data-n="3" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>② idő a tachográfról ③ „Mentés”</figcaption></figure>
+  </div>
+  <p>Koppintson: <span class="btnlike b-red">Műszak vége</span> (vagy <span class="btnlike b-green">Műszak kezdése</span>) → <b>✎ Idő módosítása</b> → állítsa be az időt, mint a tachográfon → km → <span class="btnlike b-blue">Mentés</span>.</p>
+  <p>Így a szünetek és a munkaidő helyesen számolódnak. A naplóban az ilyen bejegyzésen ✎ jel lesz.</p>
+</section>
+
+<!-- ================= 6. ЕЩЁ ================= -->
+<section id="more">
+  <h2><span class="n">6</span>További gombok</h2>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/hu/02-main.jpg" alt="① statisztika ② fiók ③ szabályok" loading="lazy">
+      <i class="mk" data-n="1" style="left:56.4%;top:1.7%;width:11.8%;height:5.5%"></i>
+      <i class="mk" data-n="2" style="left:84.1%;top:1.7%;width:11.8%;height:5.5%"></i>
+      <i class="mk" data-n="3" style="left:4.1%;top:21.6%;width:91.8%;height:5.9%"></i></div>
+      <figcaption>① statisztika ② fiók ③ szabályok</figcaption></figure>
+  </div>
+  <h3>① 📊 Statisztika</h3>
+  <p>Hány kilométert vezetett a héten és a hónapban, mennyit tankolt. Minden nap sorban.</p>
+  <div class="shots"><figure><div class="phone"><img src="help/img/hu/14-stats.jpg" alt="Statisztika" loading="lazy"></div><figcaption>Statisztika</figcaption></figure></div>
+  <h3>② 👤 Fiók és nyelv</h3>
+  <p>Itt látja a rendszámot, a nevét és a <b>nyelvet</b>: RU, UA, PL, EN, DE, HU, RO, CZ. Koppintson a kívántra — az alkalmazás lefordul.</p>
+  <p>Ugyanitt van a <b>„📖 Útmutató”</b> gomb — ez nyitja meg ezt az oldalt.</p>
+  <div class="shots"><figure><div class="phone"><img src="help/img/hu/16-account.jpg" alt="Nyelv. Az alsó piros gombhoz ne nyúljon!" loading="lazy">
+    <i class="mk" style="left:34.3%;top:60.7%;width:61.6%;height:7.1%"></i>
+    <i class="mk" style="left:4.1%;top:91.7%;width:91.8%;height:6.2%;border-color:#111;box-shadow:none;animation:none"></i></div>
+    <figcaption>Nyelv. Az alsó piros gombhoz ne nyúljon!</figcaption></figure></div>
+  <h3>③ 📘 Vezetési és pihenőidők</h3>
+  <p>Szabályok sofőröknek: mennyit lehet vezetni, mikor kell pihenni. Képekkel. Koppintson egy témára a megnyitáshoz.</p>
+  <div class="shots"><figure><div class="phone"><img src="help/img/hu/15-rules.jpg" alt="Vezetési és pihenőidők" loading="lazy"></div><figcaption>Vezetési és pihenőidők</figcaption></figure></div>
+</section>
+
+<!-- ================= 7. ПРАВИЛА ================= -->
+<section id="rules">
+  <h2><span class="n">7</span>A legfontosabb szabályok</h2>
+  <div class="ok"><b>✅</b><div>Nyomja meg a gombot <b>azonnal</b>, amikor valami történik: elkezdte, megrakták, tankolt.</div></div>
+  <div class="ok"><b>✅</b><div>A <b>helyes kilométert</b> írja be a műszerfalról.</div></div>
+  <div class="ok"><b>✅</b><div>Tartsa <b>bekapcsolva a GPS-t</b>.</div></div>
+  <div class="warn"><b>⛔</b><div><b>Ne törölje</b> az alkalmazást, és ne törölje a böngésző adatait, amíg a felhőn szám van. Különben az el nem küldött bejegyzések elvesznek.</div></div>
+  <div class="warn"><b>⛔</b><div><b>Ne nyomja meg: „Telefon leválasztása”</b>, ha a diszpécser nem kérte.</div></div>
+  <div class="warn"><b>⛔</b><div>Ne küldje el a linkjét másoknak. Csak az Ön járművéhez való.</div></div>
+  <div class="tip"><b>📞</b><div>Valami nem világos vagy nem működik? <b>Hívja fel a diszpécsert.</b></div></div>
+</section>
+
+<!-- ================= 8. ВОПРОСЫ ================= -->
+<section id="faq" class="faq">
+  <h2><span class="n">8</span>Kérdések</h2>
+  <details><summary>Elírtam a kilométert. Mit tegyek?</summary><p>Szóljon a diszpécsernek. Ő kijavítja a táblázatban. A telefonról bejegyzést törölni nem lehet.</p></details>
+  <details><summary>A gomb szürke és nem nyomható.</summary><p>Akkor most nincs rá szükség. A műszak kezdete előtt csak ez működik: „Műszak kezdése”. Műszak közben a(z) „Műszak kezdése” szürke.</p></details>
+  <details><summary>Ez áll: „Nincs GPS-hozzáférés”.</summary><p>Kapcsolja be a helymeghatározást a telefonon. Utána a böngésző beállításaiban engedélyezze a helyet ennek az oldalnak. Eseményt GPS nélkül is lehet rögzíteni.</p></details>
+  <details><summary>Új telefonom van.</summary><p>Az új telefonon nyissa meg ugyanazt a linket a diszpécsertől, és tegye újra az ikont a kezdőképernyőre (<a href="#install">1. fejezet</a>). A régi bejegyzések már a diszpécsernél vannak.</p></details>
+  <details><summary>Eltűnt az ikon a képernyőről.</summary><p>Nyissa meg újra a diszpécser linkjét, és végezze el a <a href="#install">3. lépést</a>.</p></details>
+  <details><summary>Már régóta szám van a felhőn.</summary><p>Ellenőrizze az internetet, és koppintson a felhőre. Ha „Szerverhiba…” felirat jelenik meg, készítsen képernyőképet, és küldje el a diszpécsernek.</p></details>
+</section>
+
+<a class="back" href="./">← Alkalmazás megnyitása</a>
+
+</main>
+<script>
+// вкладки Android / iPhone; по умолчанию — вкладка для этого телефона
+(function () {
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  function pick(id) {
+    tabs.forEach(t => { const on = t.id === id; t.setAttribute('aria-selected', on); document.getElementById(t.getAttribute('aria-controls')).hidden = !on; });
+  }
+  tabs.forEach(t => t.addEventListener('click', () => pick(t.id)));
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) pick('t-ios');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Driver guide</title>
+
+<meta name="theme-color" content="#1d4ed8">
+<link rel="icon" href="icon.svg">
+<style>
+:root {
+  --bg: #f4f6fb; --card: #fff; --fg: #111827; --muted: #5b6475; --line: #e3e7ef;
+  --blue: #2563eb; --green: #16a34a; --red: #dc2626; --orange: #ea7a0c; --purple: #7c3aed; --yellow: #facc15;
+  --mark: #ff2d55;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 18px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 0 16px 60px; }
+a { color: var(--blue); }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 26px; margin: 0 0 14px; display: flex; align-items: center; gap: 12px; }
+h2 .n { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-size: 22px; }
+h3 { font-size: 21px; margin: 26px 0 10px; }
+p { margin: 8px 0; }
+.hero { background: linear-gradient(135deg, #1d4ed8, #7c3aed); color: #fff; padding: 28px 16px 26px; margin: 0 -16px 22px; text-align: center; }
+.hero img { width: 76px; height: 76px; border-radius: 18px; box-shadow: 0 6px 18px rgb(0 0 0 / .25); }
+.hero p { font-size: 19px; opacity: .95; margin: 6px 0 0; }
+.toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 0 0 26px; }
+.toc a { display: flex; align-items: center; gap: 10px; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; text-decoration: none; color: var(--fg); font-weight: 600; }
+.toc a b { font-size: 26px; }
+section { background: var(--card); border-radius: 20px; padding: 22px 18px; margin: 0 0 22px; box-shadow: 0 1px 3px rgb(0 0 0 / .06); }
+.step { display: grid; grid-template-columns: 40px 1fr; gap: 12px; margin: 18px 0; }
+.step > .k { width: 40px; height: 40px; border-radius: 12px; background: #e8efff; color: var(--blue); font-weight: 800; font-size: 20px; display: grid; place-items: center; }
+.step > div > p:first-child { margin-top: 6px; }
+.big { font-size: 20px; font-weight: 700; }
+.btnlike { display: inline-block; padding: 1px 10px; border-radius: 8px; color: #fff; font-weight: 700; white-space: nowrap; font-size: .95em; }
+.b-blue { background: var(--blue); } .b-green { background: var(--green); } .b-red { background: var(--red); }
+.b-orange { background: var(--orange); } .b-purple { background: var(--purple); } .b-gray { background: #6b7280; }
+.tip, .warn, .ok { border-radius: 14px; padding: 12px 14px; margin: 14px 0; display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: start; }
+.tip { background: #eef5ff; } .warn { background: #fff1f1; } .ok { background: #ecfdf3; }
+.tip > b, .warn > b, .ok > b { font-size: 26px; line-height: 1.1; }
+
+/* телефон со скриншотом */
+.shots { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; margin: 16px 0; }
+figure { margin: 0; width: 250px; max-width: 100%; }
+.phone { position: relative; border: 9px solid #1f2430; border-radius: 34px; overflow: hidden; background: #000; box-shadow: 0 8px 22px rgb(0 0 0 / .18); }
+.phone img { display: block; width: 100%; height: auto; }
+.mk { position: absolute; border: 4px solid var(--mark); border-radius: 14px; box-shadow: 0 0 0 3px rgb(255 255 255 / .85); animation: pulse 1.6s ease-in-out infinite; }
+.mk[data-n]::after { content: attr(data-n); position: absolute; top: -15px; left: -15px; width: 28px; height: 28px; border-radius: 50%; background: var(--mark); color: #fff; font: 800 16px/28px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px #fff; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgb(255 45 85 / .25); } }
+@media (prefers-reduced-motion: reduce) { .mk { animation: none; } }
+figcaption { text-align: center; font-size: 16px; color: var(--muted); margin-top: 8px; }
+.legend { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+.legend li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+.legend li > i { font-style: normal; width: 28px; height: 28px; border-radius: 50%; background: var(--mark); color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 15px; margin-top: 1px; }
+svg.pic { display: block; width: 100%; height: auto; max-width: 640px; margin: 14px auto; }
+.tabs { display: flex; gap: 8px; margin: 12px 0 0; }
+.tabs button { flex: 1; font: inherit; font-weight: 700; padding: 12px; border-radius: 14px 14px 0 0; border: 2px solid var(--line); border-bottom: 0; background: #eef1f6; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: #fff; color: var(--fg); border-color: var(--blue); }
+.tabpanel { border: 2px solid var(--blue); border-radius: 0 0 14px 14px; padding: 6px 14px 14px; }
+.tabpanel[hidden] { display: none; }
+.faq details { border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 10px 0; }
+.faq summary { font-weight: 700; cursor: pointer; }
+.back { display: block; text-align: center; background: var(--blue); color: #fff; text-decoration: none; font-weight: 800; font-size: 20px; padding: 16px; border-radius: 16px; margin: 10px 0; }
+.flow { display: flex; flex-wrap: wrap; gap: 8px 6px; justify-content: center; align-items: flex-start; margin: 16px 0; }
+.flow .c { width: 132px; text-align: center; font-weight: 700; font-size: 16px; line-height: 1.3; }
+.flow .c small { display: block; font-weight: 400; color: var(--muted); font-size: 15px; }
+.flow .ar { align-self: center; font-size: 24px; color: #94a3b8; margin-top: -24px; }
+.flow svg { display: block; width: 100%; height: auto; margin: 0 0 6px; }
+.dotc { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font-size: 34px; color: #fff; margin: 0 auto 6px; }
+.flow.day .c { width: 96px; }
+.tile3 { height: 86px; border-radius: 16px; display: grid; place-items: center; color: #fff; font-size: 38px; font-weight: 800; margin-bottom: 6px; }
+.chat { background: #eef1f6; border-radius: 20px; padding: 14px; margin: 14px 0; }
+.chat .who { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.chat .who i { font-style: normal; width: 40px; height: 40px; border-radius: 50%; background: var(--purple); color: #fff; display: grid; place-items: center; }
+.chat .who small { display: block; font-weight: 400; color: var(--muted); font-size: 14px; }
+.chat .msg { background: #fff; border-radius: 16px; padding: 12px 14px; margin: 10px 0 0 50px; border: 1px solid var(--line); word-break: break-all; }
+.chat .msg a { display: inline-block; border: 3px solid var(--mark); border-radius: 10px; padding: 2px 6px; margin-top: 6px; }
+.perm { max-width: 320px; margin: 14px auto; background: #fff; border: 2px solid var(--line); border-radius: 22px; padding: 18px; text-align: center; overflow-wrap: anywhere; hyphens: auto; box-shadow: 0 6px 18px rgb(0 0 0 / .08); }
+.perm .q { font-size: 18px; margin: 6px 0 14px; }
+.perm .bt { display: flex; gap: 10px; }
+.perm .bt span { flex: 1; min-width: 0; padding: 10px; border-radius: 12px; background: #eef1f6; color: #6b7280; }
+.perm .bt span.y { background: var(--blue); color: #fff; font-weight: 800; outline: 4px solid var(--mark); outline-offset: 3px; }
+.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 14px 0; }
+.states > div { border-radius: 18px; padding: 16px; text-align: center; font-size: 17px; }
+.states svg { width: 110px; height: 80px; display: block; margin: 0 auto 6px; }
+.states b { display: block; font-size: 19px; }
+.tacho { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin: 14px 0; text-align: center; }
+.tacho .scr { width: 170px; border-radius: 14px; padding: 14px; font: 800 30px ui-monospace, monospace; }
+.tacho small { display: block; font: 400 15px system-ui, sans-serif; color: var(--muted); margin-top: 6px; }
+@media (max-width: 520px) { .flow .ar { display: none; } .flow { gap: 14px 10px; } }
+@media (max-width: 420px) { figure { width: 100%; max-width: 290px; } body { font-size: 17px; } }
+.langbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 14px 0 0; }
+.langbar a { color: #fff; text-decoration: none; font-weight: 700; font-size: 15px; padding: 5px 10px; border-radius: 9px; border: 2px solid rgb(255 255 255 / .45); }
+.langbar a.on { background: #fff; color: var(--blue); border-color: #fff; }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <img src="icon.svg" alt="">
+  <h1>The “Driver shift” app</h1>
+  <p>Guide: how to install it and how to use it.<br>It’s very easy! 🙂</p>
+  <nav class="langbar" aria-label="Language"><a href="help.html?l" lang="ru">RU</a><a href="help.uk.html" lang="uk">UA</a><a href="help.pl.html" lang="pl">PL</a><a href="help.en.html" class="on" aria-current="page" lang="en">EN</a><a href="help.de.html" lang="de">DE</a><a href="help.hu.html" lang="hu">HU</a><a href="help.ro.html" lang="ro">RO</a><a href="help.cs.html" lang="cs">CZ</a></nav>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <a href="#install"><b>📲</b> 1. Install on your phone</a>
+  <a href="#screen"><b>👀</b> 2. What’s on the screen</a>
+  <a href="#day"><b>🚚</b> 3. My working day</a>
+  <a href="#cloud"><b>☁️</b> 4. No internet</a>
+  <a href="#forgot"><b>⏰</b> 5. Forgot to press</a>
+  <a href="#more"><b>📊</b> 6. More buttons</a>
+  <a href="#rules"><b>✅</b> 7. Main rules</a>
+  <a href="#faq"><b>❓</b> 8. Questions</a>
+</nav>
+
+<!-- ================= 1. УСТАНОВКА ================= -->
+<section id="install">
+  <h2><span class="n">1</span>Install on your phone</h2>
+  <p>You only do this <b>once</b>. It takes 2 minutes.</p>
+
+  <div class="step"><div class="k">1</div><div>
+    <p class="big">Get the link from your dispatcher</p>
+    <p>The dispatcher will send you a message on Viber, Telegram or SMS. It has a link in it. This link is <b>only for your truck</b>.</p>
+    <div class="chat" role="img" aria-label="Message from the dispatcher with a link">
+      <div class="who"><i>D</i><div>Dispatcher<small>today, 08:00</small></div></div>
+      <div class="msg">Hi! Here is the app for truck AA1234BB:<br><a href="#" onclick="return false">svietashovanton.github.io/driver/?code=AB23CD</a> 👈</div>
+    </div>
+  </div></div>
+
+  <div class="step"><div class="k">2</div><div>
+    <p class="big">Tap the link</p>
+    <p>The app opens. At the top you will see your truck’s number and your name. Done — the phone is connected! 🎉</p>
+    <p>If the app asks for a <b>code</b>, type the code from the message (6 letters and numbers, for example <b>AB23CD</b>) and tap <span class="btnlike b-blue">Connect</span>.</p>
+    <div class="shots">
+      <figure><div class="phone"><img src="help/img/en/01-connect.jpg" alt="① code ② “Connect”" loading="lazy">
+        <i class="mk" data-n="1" style="left:9%;top:56.1%;width:82.1%;height:5.9%"></i>
+        <i class="mk" data-n="2" style="left:9%;top:66.8%;width:82.1%;height:5.9%"></i></div>
+        <figcaption>① code ② “Connect”</figcaption></figure>
+    </div>
+  </div></div>
+
+  <div class="step"><div class="k">3</div><div>
+    <p class="big">Put the icon on your home screen</p>
+    <p>Then the app opens with one tap, like WhatsApp or Viber. Choose your phone:</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-and" aria-selected="true" aria-controls="p-and">🤖 Android</button>
+      <button role="tab" id="t-ios" aria-selected="false" aria-controls="p-ios">🍏 iPhone</button>
+    </div>
+    <div class="tabpanel" id="p-and" role="tabpanel" aria-labelledby="t-and">
+      <p><b>Chrome browser:</b> tap <b>⋮</b> (three dots, top right) → <b>“Install app”</b> or <b>“Add to Home screen”</b> → <b>“Install”</b>.</p>
+      <div class="flow" role="img" aria-label="Chrome browser: tap ⋮ (three dots, top right) → “Install app” or “Add to Home screen” → “Install”.">
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="24" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="16" fill="#fff"/>
+          <rect x="14" y="16" width="152" height="44" rx="16" fill="#eef1f6"/><rect x="24" y="27" width="100" height="22" rx="11" fill="#fff"/>
+          <circle cx="148" cy="30" r="3.5" fill="#111"/><circle cx="148" cy="38" r="3.5" fill="#111"/><circle cx="148" cy="46" r="3.5" fill="#111"/>
+          <circle cx="148" cy="38" r="17" fill="none" stroke="#ff2d55" stroke-width="5"/>
+          <rect x="26" y="78" width="128" height="70" rx="12" fill="#16a34a" opacity=".85"/><rect x="26" y="158" width="60" height="70" rx="12" fill="#2563eb" opacity=".85"/><rect x="94" y="158" width="60" height="70" rx="12" fill="#ea7a0c" opacity=".85"/></svg>
+          ① Tap <b>⋮</b><small>top right</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="24" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="16" fill="#f3f4f6"/>
+          <rect x="22" y="28" width="136" height="216" rx="10" fill="#fff" stroke="#d6dbe5"/>
+          <g fill="#cbd5e1"><rect x="34" y="46" width="90" height="12" rx="6"/><rect x="34" y="76" width="70" height="12" rx="6"/><rect x="34" y="106" width="80" height="12" rx="6"/><rect x="34" y="210" width="70" height="12" rx="6"/></g>
+          <rect x="28" y="134" width="124" height="60" rx="10" fill="#e8efff" stroke="#ff2d55" stroke-width="5"/>
+          <path d="M60 150 v18 M52 161 l8 8 l8 -8 M48 176 h24" stroke="#2563eb" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="82" y="152" width="58" height="10" rx="5" fill="#111827"/><rect x="82" y="168" width="44" height="10" rx="5" fill="#111827"/></svg>
+          ② “Install app”<small>or “Add to Home screen”</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="24" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="16" fill="#38bdf8"/>
+          <g opacity=".55" fill="#fff"><rect x="30" y="40" width="34" height="34" rx="9"/><rect x="73" y="40" width="34" height="34" rx="9"/><rect x="116" y="40" width="34" height="34" rx="9"/></g>
+          <image href="icon.svg" x="56" y="112" width="68" height="68"/><rect x="49" y="105" width="82" height="82" rx="20" fill="none" stroke="#ff2d55" stroke-width="5"/>
+          <text x="90" y="210" font-size="17" text-anchor="middle" fill="#fff" font-weight="700" font-family="system-ui">Shift</text></svg>
+          ③ Done! 🎉<small>icon on the screen</small></div>
+      </div>
+    </div>
+    <div class="tabpanel" id="p-ios" role="tabpanel" aria-labelledby="t-ios" hidden>
+      <p><b>Safari browser only:</b> tap <b>“Share”</b> (a square with an arrow up, at the bottom) → scroll down → <b>“Add to Home Screen”</b> → <b>“Add”</b> (top right).</p>
+      <div class="flow" role="img" aria-label="Safari browser only: tap “Share” (a square with an arrow up, at the bottom) → scroll down → “Add to Home Screen” → “Add” (top right).">
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="28" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="20" fill="#fff"/>
+          <rect x="26" y="40" width="128" height="70" rx="12" fill="#16a34a" opacity=".85"/><rect x="26" y="120" width="60" height="70" rx="12" fill="#2563eb" opacity=".85"/><rect x="94" y="120" width="60" height="70" rx="12" fill="#ea7a0c" opacity=".85"/>
+          <rect x="14" y="230" width="152" height="54" fill="#eef1f6"/>
+          <g fill="none" stroke="#2563eb" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M81 250 h-7 v22 h32 v-22 h-7"/><path d="M90 242 v20"/><path d="M83 249 l7 -7 l7 7"/></g>
+          <circle cx="90" cy="257" r="22" fill="none" stroke="#ff2d55" stroke-width="5"/></svg>
+          ① “Share”<small>square with an arrow, at the bottom</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="28" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="20" fill="#f3f4f6"/>
+          <rect x="22" y="60" width="136" height="190" rx="12" fill="#fff"/>
+          <g fill="#cbd5e1"><rect x="34" y="78" width="80" height="12" rx="6"/><rect x="34" y="106" width="64" height="12" rx="6"/><rect x="34" y="220" width="70" height="12" rx="6"/></g>
+          <rect x="28" y="134" width="124" height="66" rx="10" fill="#e8efff" stroke="#ff2d55" stroke-width="5"/>
+          <rect x="40" y="150" width="70" height="10" rx="5" fill="#111827"/><rect x="40" y="168" width="52" height="10" rx="5" fill="#111827"/>
+          <rect x="120" y="152" width="22" height="22" rx="5" fill="none" stroke="#111827" stroke-width="2.6"/><path d="M131 157 v12 M125 163 h12" stroke="#111827" stroke-width="2.6"/></svg>
+          ② “Add to Home Screen”<small>scroll down</small></div>
+        <div class="ar">➜</div>
+        <div class="c"><svg viewBox="0 0 180 300"><rect x="4" y="4" width="172" height="292" rx="28" fill="#1f2430"/><rect x="14" y="16" width="152" height="268" rx="20" fill="#fff"/>
+          <rect x="24" y="34" width="50" height="10" rx="5" fill="#93c5fd"/>
+          <rect x="96" y="26" width="64" height="28" rx="9" fill="none" stroke="#ff2d55" stroke-width="5"/><rect x="104" y="35" width="48" height="10" rx="5" fill="#2563eb"/>
+          <image href="icon.svg" x="26" y="74" width="56" height="56"/><rect x="92" y="90" width="64" height="24" rx="6" fill="#eef1f6"/>
+          <text x="99" y="107" font-size="14" fill="#111827" font-family="system-ui">Shift</text></svg>
+          ③ “Add”<small>top right</small></div>
+      </div>
+      <div class="tip"><b>💡</b><div>This does not work in Chrome on iPhone. Open the link in <b>Safari</b>.</div></div>
+    </div>
+  </div></div>
+
+  <div class="step"><div class="k">4</div><div>
+    <p class="big">Allow “Location”</p>
+    <p>The first time you tap a button, the phone asks about location. Tap <b>“Allow”</b> (or “While using the app”). This way the app records where you were.</p>
+    <div class="perm" role="img" aria-label="Allow access to your location?">
+      <div style="font-size:34px">📍</div>
+      <div class="q">Allow access to your location?</div>
+      <div class="bt"><span>Don’t allow</span><span class="y">Allow</span></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- ================= 2. ЭКРАН ================= -->
+<section id="screen">
+  <h2><span class="n">2</span>What’s on the screen</h2>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/en/04-shift.jpg" alt="Main screen" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:8.8%;width:91.8%;height:15.8%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:33.4%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="3" style="left:51.5%;top:33.4%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="4" style="left:4.1%;top:58.1%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="5" style="left:51.5%;top:58.1%;width:44.4%;height:23.2%"></i>
+      <i class="mk" data-n="6" style="left:4.1%;top:82.7%;width:91.8%;height:11.4%"></i>
+      <i class="mk" data-n="7" style="left:70.3%;top:1.7%;width:11.8%;height:5.5%"></i></div>
+      <figcaption>Main screen</figcaption></figure>
+  </div>
+  <ul class="legend">
+    <li><i>1</i><div><b>Shift panel.</b> A green dot means the shift is running. It shows until what time you can work.</div></li>
+    <li><i>2</i><div><span class="btnlike b-green">Start shift</span> — in the morning, when you start work.</div></li>
+    <li><i>3</i><div><span class="btnlike b-red">End shift</span> — in the evening, when you finish.</div></li>
+    <li><i>4</i><div><span class="btnlike b-blue">Loading</span> — when the truck has been loaded.</div></li>
+    <li><i>5</i><div><span class="btnlike b-orange">Unloading</span> — when the truck has been unloaded.</div></li>
+    <li><i>6</i><div><span class="btnlike b-purple">Refuelling</span> — when you have filled up with diesel or AdBlue.</div></li>
+    <li><i>7</i><div><b>Cloud ☁️</b> — shows whether everything has been sent to the dispatcher. <a href="#cloud">More →</a></div></li>
+  </ul>
+  <div class="tip"><b>💡</b><div>A grey (faded) button is not needed right now. For example, before the shift starts you cannot tap “Loading”.</div></div>
+</section>
+
+<!-- ================= 3. ДЕНЬ ================= -->
+<section id="day">
+  <h2><span class="n">3</span>My working day</h2>
+  <p>Every day is the same. Like this:</p>
+  <div class="flow day" role="img" aria-label="Order of the day: start shift, loading, unloading, refuelling, end shift">
+    <div class="c"><div class="dotc" style="background:var(--green)">▶</div>Start<small>morning</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--blue)">📦</div>Loading<small>+ photos</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--orange)">📄</div>Unloading<small>+ photos</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--purple)">⛽</div>Refuelling<small>when needed</small></div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="dotc" style="background:var(--red)">■</div>End<small>evening</small></div>
+  </div>
+  <p>You can have as many loadings, unloadings and refuellings as you like, in any order.</p>
+
+  <h3>Every button is 3 steps</h3>
+  <div class="flow" role="img" aria-label="Every button is 3 steps">
+    <div class="c"><div class="tile3" style="background:var(--blue)">👆</div>1. Tap the button</div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="tile3" style="background:#111827;font:800 26px ui-monospace,monospace">451057</div>2. Type the km</div>
+    <div class="ar">➜</div>
+    <div class="c"><div class="tile3" style="background:var(--blue);font-size:20px">Save</div>3. Save ✓</div>
+  </div>
+
+  <h3>Where do I find the kilometres?</h3>
+  <p>Look at the truck’s dashboard. Type <b>all the digits</b> of the mileage — exactly as on the dashboard.</p>
+  <svg class="pic" viewBox="0 0 640 210" role="img" aria-label="Where do I find the kilometres?">
+    <rect x="40" y="10" width="560" height="190" rx="90" fill="#111827"/>
+    <circle cx="190" cy="105" r="70" fill="#1f2937" stroke="#374151" stroke-width="6"/><path d="M190 105 L150 60" stroke="#ef4444" stroke-width="6" stroke-linecap="round"/><text x="190" y="155" font-size="22" text-anchor="middle" fill="#9ca3af" font-family="system-ui">km/h</text>
+    <circle cx="450" cy="105" r="70" fill="#1f2937" stroke="#374151" stroke-width="6"/><path d="M450 105 L485 65" stroke="#ef4444" stroke-width="6" stroke-linecap="round"/><text x="450" y="155" font-size="22" text-anchor="middle" fill="#9ca3af" font-family="system-ui">rpm</text>
+    <rect x="235" y="124" width="170" height="54" rx="8" fill="#000" stroke="#ff2d55" stroke-width="5"/>
+    <text x="320" y="164" font-size="36" text-anchor="middle" fill="#4ade80" font-weight="700" font-family="ui-monospace, monospace">451057</text>
+    <text x="320" y="112" font-size="20" text-anchor="middle" fill="#9ca3af" font-family="system-ui">odometer, km</text>
+  </svg>
+  <div class="tip"><b>💡</b><div>Under the field it says <b>“Previous value”</b>. The new number must be <b>not smaller</b>. If the app shows an error, check the digits.</div></div>
+
+  <h3><span class="btnlike b-green">Start shift</span></h3>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/en/03-start.jpg" alt="① km from the dashboard ② “Save”" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:73.5%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① km from the dashboard ② “Save”</figcaption></figure>
+  </div>
+  <p>Tap <span class="btnlike b-green">Start shift</span> → type the km → <span class="btnlike b-blue">Save</span>. The panel turns green: “Shift since…”.</p>
+  <p>The line with <b>📍 green numbers</b> is the GPS. Wait a couple of seconds until it turns green.</p>
+
+  <h3><span class="btnlike b-blue">Loading</span> and <span class="btnlike b-orange">Unloading</span></h3>
+  <p>Tap the button → type the km → <b>take photos</b> → <span class="btnlike b-blue">Save</span>.</p>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/en/05-load.jpg" alt="① km ② “Camera” ③ “Save”" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:55.7%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:70.2%;width:29.2%;height:6.4%"></i>
+      <i class="mk" data-n="3" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① km ② “Camera” ③ “Save”</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/en/06-load-photo.jpg" alt="The photos appeared ✓" loading="lazy">
+      <i class="mk" style="left:4.1%;top:70.2%;width:61.1%;height:13.5%"></i></div>
+      <figcaption>The photos appeared ✓</figcaption></figure>
+  </div>
+  <ul class="legend">
+    <li><i>📷</i><div><b>Camera</b> — take a photo now.</div></li>
+    <li><i>🖼</i><div><b>Gallery</b> — choose a photo you have already taken.</div></li>
+    <li><i>✕</i><div>The cross on a photo removes it if it is bad.</div></li>
+  </ul>
+  <p>What to photograph: <b>loading</b> — the cargo and documents, <b>unloading</b> — the documents. Up to 3 photos. Photos are optional, but the dispatcher will be happy 🙂</p>
+  <div class="tip"><b>💡</b><div>The town is recorded automatically from GPS. You don’t need to type anything.</div></div>
+
+  <h3><span class="btnlike b-purple">Refuelling</span></h3>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/en/07-fuel.jpg" alt="① km ② diesel ③ AdBlue ④ receipt photo ⑤ “Save”" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:45.7%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:60%;width:44.6%;height:5.9%"></i>
+      <i class="mk" data-n="3" style="left:51.3%;top:60%;width:44.6%;height:5.9%"></i>
+      <i class="mk" data-n="4" style="left:4.1%;top:70.2%;width:29.2%;height:6.4%"></i>
+      <i class="mk" data-n="5" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① km ② diesel ③ AdBlue ④ receipt photo ⑤ “Save”</figcaption></figure>
+  </div>
+  <p>Find the litres on the receipt. If you only filled up with diesel, leave the AdBlue field empty (and the other way round).</p>
+
+  <h3><span class="btnlike b-red">End shift</span></h3>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/en/10-end.jpg" alt="① km ② “Save”" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:73.5%;width:91.8%;height:7.3%"></i>
+      <i class="mk" data-n="2" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>① km ② “Save”</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/en/12-after-end.jpg" alt="Shift ended ✓" loading="lazy">
+      <i class="mk" style="left:4.1%;top:8.8%;width:91.8%;height:11.6%"></i></div>
+      <figcaption>Shift ended ✓</figcaption></figure>
+  </div>
+  <p>In the evening: <span class="btnlike b-red">End shift</span> → km → <span class="btnlike b-blue">Save</span>. That’s it, have a rest! 😴</p>
+</section>
+
+<!-- ================= 4. ОБЛАКО ================= -->
+<section id="cloud">
+  <h2><span class="n">4</span>No internet? No problem!</h2>
+  <p>Tap the buttons as usual. The phone <b>remembers everything</b> and sends it to the dispatcher by itself when the internet is back.</p>
+  <div class="states">
+    <div style="background:#ecfdf3;color:#166534"><svg viewBox="0 0 110 80"><path d="M30 68 a22 22 0 0 1 6 -43 a30 30 0 0 1 56 8 a19 19 0 0 1 7 35 z" fill="none" stroke="#16a34a" stroke-width="7" stroke-linejoin="round"/></svg><b>Cloud without a number</b>everything has been sent 👍</div>
+    <div style="background:#fff7e6;color:#92400e"><svg viewBox="0 0 110 80"><path d="M30 68 a22 22 0 0 1 6 -43 a30 30 0 0 1 56 8 a19 19 0 0 1 7 35 z" fill="none" stroke="#ea7a0c" stroke-width="7" stroke-linejoin="round"/><circle cx="92" cy="18" r="16" fill="#facc15"/><text x="92" y="25" font-size="20" font-weight="800" text-anchor="middle" fill="#111827" font-family="system-ui">2</text></svg><b>Cloud with a number</b>2 records are waiting for internet ⏳</div>
+  </div>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/en/08-offline.jpg" alt="① number on the cloud ② “No connection…”" loading="lazy">
+      <i class="mk" data-n="1" style="left:70.3%;top:1.7%;width:11.8%;height:5.5%"></i>
+      <i class="mk" data-n="2" style="left:4.1%;top:89.5%;width:91.8%;height:8.1%"></i></div>
+      <figcaption>① number on the cloud ② “No connection…”</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/en/09-sent.jpg" alt="Internet is back — the number is gone ✓" loading="lazy">
+      <i class="mk" style="left:70.3%;top:1.7%;width:11.8%;height:5.5%"></i></div>
+      <figcaption>Internet is back — the number is gone ✓</figcaption></figure>
+  </div>
+  <p>Want to send faster? When the internet is back, <b>tap the cloud</b>.</p>
+
+  <h3>Icons in the log</h3>
+  <p>At the bottom of the main screen is the <b>Log</b>: everything you have tapped.</p>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/en/13-journal.jpg" alt="Log" loading="lazy">
+      <i class="mk" style="left:4.1%;top:47.2%;width:91.8%;height:49.9%"></i></div>
+      <figcaption>Log</figcaption></figure>
+  </div>
+  <ul class="legend">
+    <li><i style="background:var(--green)">✓</i><div>Green tick — <b>the dispatcher can already see</b> the record.</div></li>
+    <li><i style="background:var(--yellow);color:#111">⏳</i><div>Hourglass — the record is <b>waiting for internet</b>. You don’t need to do anything.</div></li>
+    <li><i style="background:var(--yellow);color:#111">📷</i><div>✓📷⏳ — the record has been sent, but <b>the photos are still waiting</b>. They will be sent by themselves.</div></li>
+  </ul>
+</section>
+
+<!-- ================= 5. ЗАБЫЛ ================= -->
+<section id="forgot">
+  <h2><span class="n">5</span>Forgot to press in time</h2>
+  <p>For example, you ended the shift on the tachograph at <b>15:00</b>, but only remembered the app at <b>16:30</b>. No problem!</p>
+  <div class="tacho" role="img" aria-label="For example, you ended the shift on the tachograph at 15:00, but only remembered the app at 16:30. No problem!">
+    <div><div class="scr" style="background:#0b3b2e;color:#4ade80">■ 15:00</div><small>tachograph</small></div>
+    <div style="font-size:30px;color:#94a3b8">➜</div>
+    <div><div class="scr" style="background:#fff;border:2px solid var(--line);color:var(--blue)"><s style="color:#9ca3af;font-size:18px">16:30</s><br>✎ 15:00</div><small>in the app</small></div>
+  </div>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/en/10-end.jpg" alt="① “✎ Change time”" loading="lazy">
+      <i class="mk" data-n="1" style="left:4.1%;top:65.3%;width:32.3%;height:4.1%"></i></div>
+      <figcaption>① “✎ Change time”</figcaption></figure>
+    <figure><div class="phone"><img src="help/img/en/11-timefix.jpg" alt="② time from the tachograph ③ “Save”" loading="lazy">
+      <i class="mk" data-n="2" style="left:4.1%;top:58.6%;width:91.8%;height:5.8%"></i>
+      <i class="mk" data-n="3" style="left:51.5%;top:91.7%;width:44.4%;height:6.2%"></i></div>
+      <figcaption>② time from the tachograph ③ “Save”</figcaption></figure>
+  </div>
+  <p>Tap <span class="btnlike b-red">End shift</span> (or <span class="btnlike b-green">Start shift</span>) → <b>✎ Change time</b> → set the time as on the tachograph → km → <span class="btnlike b-blue">Save</span>.</p>
+  <p>Then breaks and working time are counted correctly. In the log, such a record has a ✎ sign.</p>
+</section>
+
+<!-- ================= 6. ЕЩЁ ================= -->
+<section id="more">
+  <h2><span class="n">6</span>More buttons</h2>
+  <div class="shots">
+    <figure><div class="phone"><img src="help/img/en/02-main.jpg" alt="① statistics ② account ③ rules" loading="lazy">
+      <i class="mk" data-n="1" style="left:56.4%;top:1.7%;width:11.8%;height:5.5%"></i>
+      <i class="mk" data-n="2" style="left:84.1%;top:1.7%;width:11.8%;height:5.5%"></i>
+      <i class="mk" data-n="3" style="left:4.1%;top:21.6%;width:91.8%;height:5.9%"></i></div>
+      <figcaption>① statistics ② account ③ rules</figcaption></figure>
+  </div>
+  <h3>① 📊 Statistics</h3>
+  <p>How many kilometres you drove this week and this month, and how much you filled up. All days in order.</p>
+  <div class="shots"><figure><div class="phone"><img src="help/img/en/14-stats.jpg" alt="Statistics" loading="lazy"></div><figcaption>Statistics</figcaption></figure></div>
+  <h3>② 👤 Account and language</h3>
+  <p>Here are the truck number, your name and the <b>language</b>: RU, UA, PL, EN, DE, HU, RO, CZ. Tap the one you need and the app is translated.</p>
+  <p>There is also the <b>“📖 Guide”</b> button — it opens this page.</p>
+  <div class="shots"><figure><div class="phone"><img src="help/img/en/16-account.jpg" alt="Language. Don’t touch the red button at the bottom!" loading="lazy">
+    <i class="mk" style="left:25.7%;top:60.7%;width:70.2%;height:7.1%"></i>
+    <i class="mk" style="left:4.1%;top:91.7%;width:91.8%;height:6.2%;border-color:#111;box-shadow:none;animation:none"></i></div>
+    <figcaption>Language. Don’t touch the red button at the bottom!</figcaption></figure></div>
+  <h3>③ 📘 Driving and rest times</h3>
+  <p>Rules for drivers: how long you may drive and when to rest. With pictures. Tap a topic to open it.</p>
+  <div class="shots"><figure><div class="phone"><img src="help/img/en/15-rules.jpg" alt="Driving and rest times" loading="lazy"></div><figcaption>Driving and rest times</figcaption></figure></div>
+</section>
+
+<!-- ================= 7. ПРАВИЛА ================= -->
+<section id="rules">
+  <h2><span class="n">7</span>Main rules</h2>
+  <div class="ok"><b>✅</b><div>Tap the button <b>right away</b> when something happens: you started, loaded, refuelled.</div></div>
+  <div class="ok"><b>✅</b><div>Type the <b>correct kilometres</b> from the truck’s dashboard.</div></div>
+  <div class="ok"><b>✅</b><div>Keep <b>GPS switched on</b>.</div></div>
+  <div class="warn"><b>⛔</b><div><b>Don’t delete</b> the app or clear the browser while there is a number on the cloud. Otherwise unsent records will be lost.</div></div>
+  <div class="warn"><b>⛔</b><div><b>Don’t tap “Unlink phone”</b> unless the dispatcher asked you to.</div></div>
+  <div class="warn"><b>⛔</b><div>Don’t send your link to other people. It is only for your truck.</div></div>
+  <div class="tip"><b>📞</b><div>Something is unclear or doesn’t work? <b>Call the dispatcher.</b></div></div>
+</section>
+
+<!-- ================= 8. ВОПРОСЫ ================= -->
+<section id="faq" class="faq">
+  <h2><span class="n">8</span>Questions</h2>
+  <details><summary>I typed the wrong kilometres. What should I do?</summary><p>Tell the dispatcher. They will fix it in the sheet. You cannot delete a record from the phone.</p></details>
+  <details><summary>A button is grey and does not work.</summary><p>It means you don’t need it right now. Before the shift starts, only “Start shift” works. During the shift, “Start shift” is grey.</p></details>
+  <details><summary>It says “No GPS access”.</summary><p>Turn on location on your phone. Then allow location for this site in the browser settings. You can also save an event without GPS.</p></details>
+  <details><summary>I changed my phone.</summary><p>On the new phone, open the same link from the dispatcher and put the icon on the home screen again (<a href="#install">section 1</a>). Your old records are already with the dispatcher.</p></details>
+  <details><summary>The icon disappeared from the screen.</summary><p>Open the link from the dispatcher again and do <a href="#install">step 3</a>.</p></details>
+  <details><summary>There has been a number on the cloud for a long time.</summary><p>Check the internet and tap the cloud. If you see “Server error…”, take a screenshot and send it to the dispatcher.</p></details>
+</section>
+
+<a class="back" href="./">← Open the app</a>
+
+</main>
+<script>
+// вкладки Android / iPhone; по умолчанию — вкладка для этого телефона
+(function () {
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  function pick(id) {
+    tabs.forEach(t => { const on = t.id === id; t.setAttribute('aria-selected', on); document.getElementById(t.getAttribute('aria-controls')).hidden = !on; });
+  }
+  tabs.forEach(t => t.addEventListener('click', () => pick(t.id)));
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) pick('t-ios');
+})();
+</script>
+</body>
+</html>
