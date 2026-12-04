@@ -156,30 +156,31 @@ td small { color: var(--muted); display: block; font-size: 11px; }
 
 <div id="login" class="login" hidden>
   <h1>🚚 Kabina Dispo</h1>
-  <p>Откройте ссылку из Google Таблицы: меню «🚚 Водители» → «Ссылка для диспетчера». Или вставьте ключ из этой ссылки:</p>
-  <input id="keyInput" placeholder="Ключ диспетчера" autocomplete="off">
-  <div class="row"><button class="btn pri" id="keyBtn">Войти</button><button class="btn" id="demoBtn">Посмотреть на демо-данных</button></div>
-  <p><a href="help.html" target="_blank" style="color:inherit">📖 Инструкция для диспетчера</a></p>
+  <p data-i18n="loginText">Откройте ссылку из Google Таблицы: меню «🚚 Водители» → «Ссылка для диспетчера». Или вставьте ключ из этой ссылки:</p>
+  <input id="keyInput" data-i18n-ph="keyPh" placeholder="Ключ диспетчера" autocomplete="off">
+  <div class="row"><button class="btn pri" id="keyBtn" data-i18n="loginBtn">Войти</button><button class="btn" id="demoBtn" data-i18n="demoBtn">Посмотреть на демо-данных</button></div>
+  <p><a href="help.html" target="_blank" style="color:inherit" data-i18n="helpLink">📖 Инструкция для диспетчера</a></p>
   <div class="err" id="loginErr"></div>
 </div>
 
 <div id="app" hidden>
-  <div class="demo-bar" id="demoBar" hidden>Демо-режим: показаны вымышленные машины и рейсы. <button id="demoExit">Войти с ключом</button></div>
-  <div class="demo-bar" id="verBar" hidden><span id="verText"></span> <a href="../driver/setup.html#update" target="_blank" style="color:inherit">Как обновить (3 шага)</a></div>
+  <div class="demo-bar" id="demoBar" hidden><span data-i18n="demoBar">Демо-режим: показаны вымышленные машины и рейсы.</span> <button id="demoExit" data-i18n="demoExit">Войти с ключом</button></div>
+  <div class="demo-bar" id="verBar" hidden><span id="verText"></span> <a href="../driver/setup.html#update" target="_blank" style="color:inherit" data-i18n="howUpdate">Как обновить (3 шага)</a></div>
   <div class="top">
-    <div class="brand"><img src="../driver/icon.svg" alt=""><div>Диспетчер<small>сводка по приложениям водителей</small></div></div>
+    <div class="brand"><img src="../driver/icon.svg" alt=""><div><span data-i18n="brand">Диспетчер</span><small data-i18n="brandSub">сводка по приложениям водителей</small></div></div>
     <div class="seg" id="presets">
-      <button data-p="today">Сегодня</button><button data-p="yesterday">Вчера</button><button data-p="week">Неделя</button>
-      <button data-p="month">Месяц</button><button data-p="prevmonth">Прошлый месяц</button><button data-p="30">30 дней</button>
+      <button data-p="today" data-i18n="pToday">Сегодня</button><button data-p="yesterday" data-i18n="pYesterday">Вчера</button><button data-p="week" data-i18n="pWeek">Неделя</button>
+      <button data-p="month" data-i18n="pMonth">Месяц</button><button data-p="prevmonth" data-i18n="pPrevMonth">Прошлый месяц</button><button data-p="30" data-i18n="p30">30 дней</button>
     </div>
     <div class="range"><input type="date" id="dFrom"> – <input type="date" id="dTo"></div>
-    <button class="btn" id="refresh" title="Обновить данные">⟳ Обновить</button>
-    <a class="btn" href="help.html" target="_blank" title="Инструкция" style="text-decoration:none;color:inherit">📖</a>
+    <button class="btn" id="refresh" title="Обновить данные" data-i18n="refresh" data-i18n-title="refreshTitle">⟳ Обновить</button>
+    <select class="btn" id="lang" aria-label="Language" style="color:inherit"><option value="ru">RU</option><option value="uk">UA</option><option value="pl">PL</option><option value="en">EN</option><option value="de">DE</option><option value="hu">HU</option><option value="ro">RO</option><option value="cs">CZ</option></select>
+    <a class="btn" href="help.html" target="_blank" title="Инструкция" data-i18n-title="helpTitle" style="text-decoration:none;color:inherit">📖</a>
     <span class="upd" id="upd"></span>
   </div>
   <div class="layout">
     <aside>
-      <input class="search" id="carSearch" placeholder="Поиск: госномер или водитель">
+      <input class="search" id="carSearch" data-i18n-ph="carSearch" placeholder="Поиск: госномер или водитель">
       <ul class="cars" id="cars"></ul>
     </aside>
     <main>
@@ -187,11 +188,11 @@ td small { color: var(--muted); display: block; font-size: 11px; }
       <div class="alerts" id="alerts" hidden></div>
       <div class="tiles" id="tiles"></div>
       <div class="tabs" id="tabs">
-        <button data-t="summary">Сводка</button>
-        <button data-t="shifts">Смены</button>
-        <button data-t="legs">Гружёный / пустой пробег</button>
-        <button data-t="fuel">Заправки</button>
-        <button data-t="log">Журнал</button>
+        <button data-t="summary" data-i18n="tabSummary">Сводка</button>
+        <button data-t="shifts" data-i18n="tabShifts">Смены</button>
+        <button data-t="legs" data-i18n="tabLegs">Гружёный / пустой пробег</button>
+        <button data-t="fuel" data-i18n="tabFuel">Заправки</button>
+        <button data-t="log" data-i18n="tabLog">Журнал</button>
       </div>
       <section id="view"></section>
     </main>
@@ -199,6 +200,7 @@ td small { color: var(--muted); display: block; font-size: 11px; }
 </div>
 
 <script src="../driver/config.js"></script>
+<script src="i18n.js"></script>
 <script src="demo.js"></script>
 <script src="app.js"></script>
 </body>

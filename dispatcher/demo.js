@@ -89,7 +89,15 @@
           shift: last && last.e === 'start' ? { ts: last.t, odometer: last.o } : null });
       }
     });
+    // для языков кроме русского и украинского — латинские названия городов и имена
+    const lang = typeof DLANG === 'string' ? DLANG : 'ru';
+    if (lang !== 'ru' && lang !== 'uk') {
+      const tr = x => LATIN[x] || x;
+      cars.forEach(c => { c.driver = tr(c.driver); });
+      events.forEach(e => { e.d = tr(e.d); if (e.c) e.c = tr(e.c); });
+    }
     return { cars, events };
   }
+  const LATIN = {"Варшава, Польша": "Warszawa, Poland", "Лодзь, Польша": "Łódź, Poland", "Краков, Польша": "Kraków, Poland", "Вроцлав, Польша": "Wrocław, Poland", "Познань, Польша": "Poznań, Poland", "Гданьск, Польша": "Gdańsk, Poland", "Катовице, Польша": "Katowice, Poland", "Жешув, Польша": "Rzeszów, Poland", "Щецин, Польша": "Szczecin, Poland", "Берлин, Германия": "Berlin, Germany", "Гамбург, Германия": "Hamburg, Germany", "Мюнхен, Германия": "München, Germany", "Франкфурт-на-Майне, Германия": "Frankfurt am Main, Germany", "Кёльн, Германия": "Köln, Germany", "Лейпциг, Германия": "Leipzig, Germany", "Нюрнберг, Германия": "Nürnberg, Germany", "Дрезден, Германия": "Dresden, Germany", "Ганновер, Германия": "Hannover, Germany", "Прага, Чехия": "Praha, Czechia", "Брно, Чехия": "Brno, Czechia", "Острава, Чехия": "Ostrava, Czechia", "Братислава, Словакия": "Bratislava, Slovakia", "Кошице, Словакия": "Košice, Slovakia", "Жилина, Словакия": "Žilina, Slovakia", "Вена, Австрия": "Wien, Austria", "Линц, Австрия": "Linz, Austria", "Будапешт, Венгрия": "Budapest, Hungary", "Дьёр, Венгрия": "Győr, Hungary", "Роттердам, Нидерланды": "Rotterdam, Netherlands", "Антверпен, Бельгия": "Antwerpen, Belgium", "Иван Петренко": "Ivan Petrenko", "Олег Коваль": "Oleh Koval", "Сергей Мельник": "Serhii Melnyk", "Андрей Лысенко": "Andrii Lysenko", "Николай Данилюк": "Mykola Danyliuk", "Виктор Савчук": "Viktor Savchuk"};
   window.DEMO = { build };
 })();
