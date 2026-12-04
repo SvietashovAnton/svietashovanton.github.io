@@ -1,6 +1,6 @@
 {
-  "name": "Смена водителя",
-  "short_name": "Смена",
+  "name": "Kabina Driver",
+  "short_name": "Kabina",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

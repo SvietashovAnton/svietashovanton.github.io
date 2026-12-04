@@ -7,7 +7,7 @@ const LOCALES = { ru: 'ru-RU', uk: 'uk-UA', pl: 'pl-PL', en: 'en-GB', de: 'de-DE
 
 const I18N = {
   ru: {
-    appTitle: 'Смена водителя', appShort: 'Смена',
+    appTitle: 'Kabina Driver', appShort: 'Kabina',
     bindTitle: 'Подключение автомобиля',
     bindMsg: 'Откройте персональную ссылку, которую прислал диспетчер, или введите код автомобиля.',
     bindMsg2: 'Введите код автомобиля или откройте персональную ссылку.',
@@ -65,7 +65,7 @@ const I18N = {
     km: 'км', l: 'л', rules: 'Режим труда и отдыха',
   },
   uk: {
-    appTitle: 'Зміна водія', appShort: 'Зміна',
+    appTitle: 'Kabina Driver', appShort: 'Kabina',
     bindTitle: 'Підключення автомобіля',
     bindMsg: 'Відкрийте персональне посилання, яке надіслав диспетчер, або введіть код автомобіля.',
     bindMsg2: 'Введіть код автомобіля або відкрийте персональне посилання.',
@@ -123,7 +123,7 @@ const I18N = {
     km: 'км', l: 'л', rules: 'Режим праці та відпочинку',
   },
   pl: {
-    appTitle: 'Zmiana kierowcy', appShort: 'Zmiana',
+    appTitle: 'Kabina Driver', appShort: 'Kabina',
     bindTitle: 'Podłączenie pojazdu',
     bindMsg: 'Otwórz osobisty link od dyspozytora lub wpisz kod pojazdu.',
     bindMsg2: 'Wpisz kod pojazdu lub otwórz osobisty link.',
@@ -181,7 +181,7 @@ const I18N = {
     km: 'km', l: 'l', rules: 'Czas jazdy i odpoczynku',
   },
   en: {
-    appTitle: 'Driver shift', appShort: 'Shift',
+    appTitle: 'Kabina Driver', appShort: 'Kabina',
     bindTitle: 'Connect vehicle',
     bindMsg: 'Open the personal link from your dispatcher or enter the vehicle code.',
     bindMsg2: 'Enter the vehicle code or open your personal link.',
@@ -239,7 +239,7 @@ const I18N = {
     km: 'km', l: 'l', rules: 'Driving and rest times',
   },
   de: {
-    appTitle: 'Fahrerschicht', appShort: 'Schicht',
+    appTitle: 'Kabina Driver', appShort: 'Kabina',
     bindTitle: 'Fahrzeug verbinden',
     bindMsg: 'Öffnen Sie den persönlichen Link vom Disponenten oder geben Sie den Fahrzeugcode ein.',
     bindMsg2: 'Geben Sie den Fahrzeugcode ein oder öffnen Sie Ihren persönlichen Link.',
@@ -297,7 +297,7 @@ const I18N = {
     km: 'km', l: 'l', rules: 'Lenk- und Ruhezeiten',
   },
   hu: {
-    appTitle: 'Sofőr műszak', appShort: 'Műszak',
+    appTitle: 'Kabina Driver', appShort: 'Kabina',
     bindTitle: 'Jármű csatlakoztatása',
     bindMsg: 'Nyissa meg a diszpécsertől kapott személyes linket, vagy adja meg a jármű kódját.',
     bindMsg2: 'Adja meg a jármű kódját, vagy nyissa meg a személyes linket.',
@@ -355,7 +355,7 @@ const I18N = {
     km: 'km', l: 'l', rules: 'Vezetési és pihenőidők',
   },
   ro: {
-    appTitle: 'Tura șoferului', appShort: 'Tura',
+    appTitle: 'Kabina Driver', appShort: 'Kabina',
     bindTitle: 'Conectarea vehiculului',
     bindMsg: 'Deschideți linkul personal trimis de dispecer sau introduceți codul vehiculului.',
     bindMsg2: 'Introduceți codul vehiculului sau deschideți linkul personal.',
@@ -413,7 +413,7 @@ const I18N = {
     km: 'km', l: 'l', rules: 'Timpi de conducere și odihnă',
   },
   cs: {
-    appTitle: 'Směna řidiče', appShort: 'Směna',
+    appTitle: 'Kabina Driver', appShort: 'Kabina',
     bindTitle: 'Připojení vozidla',
     bindMsg: 'Otevřete osobní odkaz od dispečera nebo zadejte kód vozidla.',
     bindMsg2: 'Zadejte kód vozidla nebo otevřete osobní odkaz.',

@@ -1,5 +1,5 @@
 /**
- * Облачная база для приложения «Смена водителя» — Google Таблица.
+ * Облачная база для приложения Kabina Driver — Google Таблица.
  *
  * Подробная инструкция для владельца: https://svietashovanton.github.io/driver/setup.html
  * После установки выполните меню «🚚 Водители» → «Мастер установки» — он проверит всё и подскажет, что исправить.
@@ -839,7 +839,7 @@ function setupWizard() {
     (key && id ? '<p style="margin-top:12px">Ссылка диспетчера: <input style="width:100%;font:12px monospace" readonly onclick="this.select()" value="' +
       esc(dispatcherLink_(key)) + '"></p>' : '') +
     '<p style="margin-top:12px"><a href="' + SETUP_URL + '" target="_blank">Подробная инструкция</a></p></div>';
-  ui.showModalDialog(HtmlService.createHtmlOutput(html).setWidth(600).setHeight(520), 'Мастер установки «Смена»');
+  ui.showModalDialog(HtmlService.createHtmlOutput(html).setWidth(600).setHeight(520), 'Мастер установки Kabina');
 }
 
 /** Как обновить скрипт: 3 шага. Адрес веб-приложения не меняется, водителям ничего делать не нужно. */

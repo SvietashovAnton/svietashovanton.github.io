@@ -1,11 +1,11 @@
 'use strict';
-/* Смена водителя.
+/* Kabina Driver — приложение водителя.
    - Телефон привязывается к аккаунту автомобиля по коду (персональная ссылка ...?code=XXXX).
    - Каждая запись сразу отправляется в Google Таблицу (Apps Script). Адрес скрипта компании приходит в ссылке
      (...?code=XXXX&s=ID — ID из адреса https://script.google.com/macros/s/ID/exec), без неё — из config.js.
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
-const APP_VERSION = '21 (04.12.2026)';
+const APP_VERSION = '22 (04.12.2026)';
 /* ---------- адрес сервера компании ---------- */
 const API_KEY = 'ds-api';
 const scriptUrl = id => /^[\w-]{20,200}$/.test(id || '') ? `https://script.google.com/macros/s/${id}/exec` : '';
@@ -534,7 +534,7 @@ $('csvBtn').addEventListener('click', () => {
   const csv = '﻿' + [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = `${(account.plate || 'smena').replace(/\s+/g, '')}-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `${(account.plate || 'kabina').replace(/\s+/g, '')}-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 $('unbindBtn').addEventListener('click', () => {
