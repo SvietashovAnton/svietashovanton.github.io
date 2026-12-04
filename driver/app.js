@@ -5,7 +5,7 @@
      (...?code=XXXX&s=ID — ID из адреса https://script.google.com/macros/s/ID/exec), без неё — из config.js.
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
-const APP_VERSION = '25 (04.12.2026)';
+const APP_VERSION = '26 (04.12.2026)';
 /* ---------- адрес сервера компании ---------- */
 const API_KEY = 'ds-api';
 const scriptUrl = id => /^[\w-]{20,200}$/.test(id || '') ? `https://script.google.com/macros/s/${id}/exec` : '';
