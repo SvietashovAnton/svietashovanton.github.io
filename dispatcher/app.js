@@ -15,9 +15,9 @@ const SCRIPT_MIN = 21;
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
 const TYPES = {
-  start: { label: 'Начало смены', color: 'var(--start)' }, end: { label: 'Конец смены', color: 'var(--end)' },
-  load: { label: 'Загрузка', color: 'var(--load)' }, unload: { label: 'Разгрузка', color: 'var(--unload)' },
-  fuel: { label: 'Заправка', color: 'var(--fuel)' },
+  start: { get label() { return L('type_start'); }, color: 'var(--start)' }, end: { get label() { return L('type_end'); }, color: 'var(--end)' },
+  load: { get label() { return L('type_load'); }, color: 'var(--load)' }, unload: { get label() { return L('type_unload'); }, color: 'var(--unload)' },
+  fuel: { get label() { return L('type_fuel'); }, color: 'var(--fuel)' },
 };
 const ALL = '*';
 
@@ -34,24 +34,24 @@ const S = {
 /* ---------- формат ---------- */
 const pad = n => String(n).padStart(2, '0');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const nf = (n, d = 0) => n == null || isNaN(n) ? '' : Number(n).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
-const km = n => n == null || isNaN(n) ? '—' : nf(Math.round(n)) + ' км';
-const lit = n => n ? nf(n, n % 1 ? 1 : 0) + ' л' : '—';
+const nf = (n, d = 0) => n == null || isNaN(n) ? '' : Number(n).toLocaleString(LOC(), { minimumFractionDigits: d, maximumFractionDigits: d });
+const km = n => n == null || isNaN(n) ? '—' : nf(Math.round(n)) + ' ' + L('u_km');
+const lit = n => n ? nf(n, n % 1 ? 1 : 0) + ' ' + L('u_l') : '—';
 const dkey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const dstr = d => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}${d.getFullYear() !== new Date().getFullYear() ? '.' + d.getFullYear() : ''}`;
 const tstr = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const dt = d => d ? `${dstr(d)} ${tstr(d)}` : '';
-const dur = ms => { if (ms == null || ms < 0) return '—'; const m = Math.round(ms / 60e3); return `${Math.floor(m / 60)} ч ${pad(m % 60)} мин`; };
-const hrs = ms => nf(ms / 3600e3, 1) + ' ч';
+const dur = ms => { if (ms == null || ms < 0) return '—'; const m = Math.round(ms / 60e3); return `${Math.floor(m / 60)} ${L('u_h')} ${pad(m % 60)} ${L('u_min')}`; };
+const hrs = ms => nf(ms / 3600e3, 1) + ' ' + L('u_h');
 const pct = (a, b) => b > 0 ? Math.round(a / b * 100) : null;
 const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const weekStart = d => { const x = startOfDay(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
 const monthStart = d => new Date(d.getFullYear(), d.getMonth(), 1);
-const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
-const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+const monthName = (d, f = 'long') => new Intl.DateTimeFormat(LOC(), { month: f }).format(d);
+const wd = d => new Intl.DateTimeFormat(LOC(), { weekday: 'short' }).format(d);
 const inP = t => t >= S.from && t < S.to;
-const mapLink = e => e && e.lat != null ? `<a href="https://maps.google.com/?q=${e.lat},${e.lon}" target="_blank" rel="noopener">${e.lat.toFixed(4)}, ${e.lon.toFixed(4)}</a>` : '<span class="muted">нет GPS</span>';
+const mapLink = e => e && e.lat != null ? `<a href="https://maps.google.com/?q=${e.lat},${e.lon}" target="_blank" rel="noopener">${e.lat.toFixed(4)}, ${e.lon.toFixed(4)}</a>` : `<span class="muted">${L('noGps')}</span>`;
 const coordTxt = e => e && e.lat != null ? `${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}` : '';
 function haversine(a, b) {
   if (!a || !b || a.lat == null || b.lat == null) return null;
@@ -62,7 +62,7 @@ function haversine(a, b) {
 
 /* ---------- сервер ---------- */
 async function api(action, data = {}) {
-  if (!API) throw new Error('Не указан адрес сервера (driver/config.js)');
+  if (!API) throw new Error(L('errNoApi'));
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 60000);
   try {
     const r = await fetch(API, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -70,23 +70,22 @@ async function api(action, data = {}) {
     const txt = await r.text(); let j;
     try { j = JSON.parse(txt); } catch {
       const plain = txt.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-      throw new Error(`HTTP ${r.status}: ${plain.slice(0, 200) || 'пустой ответ'}`);
+      throw new Error(`HTTP ${r.status}: ${plain.slice(0, 200) || L('emptyResp')}`);
     }
     showScriptVersion(j.v);
     if (!j.ok) {
-      const e = new Error(j.error === 'bad_action' ? 'Сервер не знает команд диспетчера — обновите google-apps-script.gs и разверните новую версию' : (j.message || j.error));
+      const e = new Error(j.error === 'bad_action' ? L('errBadAction') : (j.message || j.error));
       e.code = j.error; throw e;
     }
     return j;
-  } catch (e) { if (e.name === 'AbortError') throw new Error('Сервер не ответил за 60 с'); throw e; }
+  } catch (e) { if (e.name === 'AbortError') throw new Error(L('errTimeout')); throw e; }
   finally { clearTimeout(tm); }
 }
 
 function showScriptVersion(v) {
   const bar = $('verBar'); if (!bar || S.demo) return;
   bar.hidden = (Number(v) || 0) >= SCRIPT_MIN;
-  if (!bar.hidden) $('verText').textContent = `Скрипт Google Таблицы устарел (версия ${v || 'до 21'}, нужна ${SCRIPT_MIN} или новее). ` +
-    'Приложения продолжают работать, но новые функции и исправления появятся только после обновления.';
+  if (!bar.hidden) $('verText').textContent = L('scriptOld', { v: v || L('before21'), min: SCRIPT_MIN });
 }
 
 /* ---------- загрузка ---------- */
@@ -113,7 +112,7 @@ async function load(force) {
     ingest(cars, events); S.range = [f, t]; S.updated = new Date();
   } catch (e) {
     S.err = e.message;
-    if (e.code === 'bad_key') { localStorage.removeItem(KEY_LS); return showLogin('Ключ не подошёл: ' + e.message); }
+    if (e.code === 'bad_key') { localStorage.removeItem(KEY_LS); return showLogin(L('badKey', { m: e.message })); }
   } finally { S.loading = false; }
   render();
 }
@@ -216,10 +215,10 @@ function buckets(gs, gran) {
   return list;
 }
 function bucketLabel(d, gran, long) {
-  if (gran === 'monthShort') return MONTHS[d.getMonth()].slice(0, 3) + ' ' + String(d.getFullYear()).slice(2);
-  if (gran === 'month') return MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+  if (gran === 'monthShort') return monthName(d, 'short') + ' ' + String(d.getFullYear()).slice(2);
+  if (gran === 'month') return new Intl.DateTimeFormat(LOC(), { month: 'long', year: 'numeric' }).format(d);
   if (gran === 'week') { const e = addDays(d, 6); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}–${pad(e.getDate())}.${pad(e.getMonth() + 1)}`; }
-  return long ? `${WD[d.getDay()]}, ${dstr(d)}` : `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`;
+  return long ? `${wd(d)}, ${dstr(d)}` : `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`;
 }
 
 /* ---------- период ---------- */
@@ -244,7 +243,7 @@ function periodText() {
 function renderTop() {
   document.querySelectorAll('#presets button').forEach(b => b.classList.toggle('on', b.dataset.p === S.preset));
   $('dFrom').value = dkey(S.from); $('dTo').value = dkey(addDays(S.to, -1));
-  $('upd').innerHTML = S.loading ? '<span class="spin">⟳</span> загрузка…' : S.err ? `<span class="bad">⚠ ${esc(S.err)}</span>` : S.updated ? 'обновлено в ' + tstr(S.updated) : '';
+  $('upd').innerHTML = S.loading ? '<span class="spin">⟳</span> ' + L('loading') : S.err ? `<span class="bad">⚠ ${esc(S.err)}</span>` : S.updated ? L('updatedAt', { t: tstr(S.updated) }) : '';
   $('demoBar').hidden = !S.demo;
 }
 
@@ -254,15 +253,15 @@ function render() {
   if (one) {
     const c = one.car;
     $('title').textContent = c.plate;
-    $('who').textContent = (c.driver || '') + (c.active === false && !c.ghost ? ' · отключён' : '') + (c.ghost ? ' · нет в листе «Автомобили»' : '');
+    $('who').textContent = (c.driver || '') + (c.active === false && !c.ghost ? ' · ' + L('carOff') : '') + (c.ghost ? ' · ' + L('notInSheet') : '');
     const sh = c.shift || (one.shifts.length && one.shifts[one.shifts.length - 1].open ? { ts: one.shifts[one.shifts.length - 1].start.ts } : null);
-    $('status').innerHTML = sh ? `<span class="pill on">● на смене с ${dt(new Date(sh.ts))} · ${dur(Date.now() - new Date(sh.ts))}</span>`
-      : `<span class="pill">не на смене${one.lastEv ? ' · последняя запись ' + dt(one.lastEv.ts) : ''}</span>`;
+    $('status').innerHTML = sh ? `<span class="pill on">● ${L('onShiftSince', { t: dt(new Date(sh.ts)) })} · ${dur(Date.now() - new Date(sh.ts))}</span>`
+      : `<span class="pill">${L('notOnShift')}${one.lastEv ? ' · ' + L('lastRecord', { t: dt(one.lastEv.ts) }) : ''}</span>`;
   } else {
-    $('title').textContent = 'Все машины';
+    $('title').textContent = L('allCars');
     const on = S.cars.filter(c => isOnShift(c)).length;
-    $('who').textContent = `${S.cars.length} машин · ${periodText()}`;
-    $('status').innerHTML = `<span class="pill on">● на смене: ${on}</span>`;
+    $('who').textContent = `${L('carsN', { n: S.cars.length })} · ${periodText()}`;
+    $('status').innerHTML = `<span class="pill on">● ${L('onShiftN', { n: on })}</span>`;
   }
   if (one) $('who').textContent += ' · ' + periodText();
   renderTiles(gs);
@@ -288,31 +287,31 @@ function carAlerts(c) {
   if (noCmr.length) {
     const last = noCmr[noCmr.length - 1], wait = noCmr.every(e => e.photoWarn);
     out.push({ kind: 'warn', key: 'cmr', st: last.ts, cmr: last.id,
-      text: (wait ? 'фото CMR ждут на телефоне' : 'нет фото CMR') + (noCmr.length > 1 ? ` · разгрузок: ${noCmr.length}` : ` · разгрузка ${dt(last.ts)}${last.place ? ', ' + esc(last.place) : ''}`) });
+      text: L(wait ? 'cmrWait' : 'cmrNone') + ' · ' + (noCmr.length > 1 ? L('unloadsN', { n: noCmr.length }) : L('unloadAt', { t: dt(last.ts) }) + (last.place ? ', ' + esc(last.place) : '')) });
   }
   if (!isOnShift(c)) return out;
   const open = g && g.shifts.length && g.shifts[g.shifts.length - 1].open ? g.shifts[g.shifts.length - 1] : null;
   const st = c.shift ? new Date(c.shift.ts) : open ? open.start.ts : null;
   if (!st) return out;
   const shiftMs = now - st;
-  if (shiftMs > SHIFT_MAX_H * 3600e3) out.push({ kind: 'bad', key: 'long', st, text: `смена ${dur(shiftMs)}` });
+  if (shiftMs > SHIFT_MAX_H * 3600e3) out.push({ kind: 'bad', key: 'long', st, text: L('shiftDur', { d: dur(shiftMs) }) });
   const lasts = [g && g.lastEv ? +g.lastEv.ts : 0, c.lastTs ? +new Date(c.lastTs) : 0, +st];
   const idle = now - Math.max(...lasts);
-  if (S.quietH && idle > S.quietH * 3600e3) out.push({ kind: 'warn', key: 'quiet', st, text: `нет отметок ${dur(idle)}` });
+  if (S.quietH && idle > S.quietH * 3600e3) out.push({ kind: 'warn', key: 'quiet', st, text: L('noMarks', { d: dur(idle) }) });
   return out;
 }
 function allAlerts() { return S.cars.flatMap(c => carAlerts(c).map(a => ({ ...a, c }))); }
 const notified = new Set();
 function renderAlerts() {
   const al = allAlerts(), box = $('alerts');
-  document.title = (al.length ? `(${al.length}) ` : '') + 'Kabina Dispo — диспетчер автопарка';
-  const quietSel = `<label>нет отметок дольше <select id="quietH">${[0, 2, 3, 4, 6, 8].map(h => `<option value="${h}"${h === S.quietH ? ' selected' : ''}>${h ? h + ' ч' : 'не следить'}</option>`).join('')}</select></label>`;
+  document.title = (al.length ? `(${al.length}) ` : '') + L('appTitle');
+  const quietSel = `<label>${L('quietLbl')} <select id="quietH">${[0, 2, 3, 4, 6, 8].map(h => `<option value="${h}"${h === S.quietH ? ' selected' : ''}>${h ? h + ' ' + L('u_h') : L('dontWatch')}</option>`).join('')}</select></label>`;
   const canNotify = 'Notification' in window && Notification.permission === 'default';
   box.hidden = false;
   box.innerHTML = (al.length
-    ? `<b>⚠ Внимание:</b>` + al.map(a => `<button class="al ${a.kind}" data-p="${esc(a.c.plate)}" title="${esc(a.c.driver || '')}">${esc(a.c.plate)} · ${a.text}</button>`).join('')
-    : `<span class="muted">Тревог нет: все смены короче ${SHIFT_MAX_H} ч${S.quietH ? `, отметки не реже чем раз в ${S.quietH} ч` : ''}, у разгрузок есть фото CMR.</span>`) +
-    `<span class="cfg">${quietSel}${canNotify ? '<button id="notifyOn">Уведомления на компьютер</button>' : ''}</span>`;
+    ? `<b>⚠ ${L('attention')}</b>` + al.map(a => `<button class="al ${a.kind}" data-p="${esc(a.c.plate)}" title="${esc(a.c.driver || '')}">${esc(a.c.plate)} · ${a.text}</button>`).join('')
+    : `<span class="muted">${L('noAlerts', { h: SHIFT_MAX_H })}${S.quietH ? L('noAlertsQuiet', { h: S.quietH }) : ''}${L('noAlertsCmr')}</span>`) +
+    `<span class="cfg">${quietSel}${canNotify ? `<button id="notifyOn">${L('notifyBtn')}</button>` : ''}</span>`;
   // уведомление браузера — один раз на тревогу (машина + вид + смена)
   if ('Notification' in window && Notification.permission === 'granted' && !S.demo) {
     for (const a of al) {
@@ -326,14 +325,14 @@ function renderAlerts() {
 function renderCars() {
   const q = $('carSearch').value.trim().toLowerCase();
   const all = totals([...S.byPlate.values()]);
-  let html = `<li data-p="${ALL}" class="${S.sel === ALL ? 'on' : ''}"><span class="dot all"></span><b>Все машины</b><span class="km">${km(all.km)}</span>` +
-    `<span class="sub">${S.cars.length} машин · гружёный ${pct(all.loaded, all.loaded + all.empty) ?? '—'}%</span></li>`;
+  let html = `<li data-p="${ALL}" class="${S.sel === ALL ? 'on' : ''}"><span class="dot all"></span><b>${L('allCars')}</b><span class="km">${km(all.km)}</span>` +
+    `<span class="sub">${L('carsN', { n: S.cars.length })} · ${L('loadedPct', { p: pct(all.loaded, all.loaded + all.empty) ?? '—' })}</span></li>`;
   S.cars.forEach(c => {
     if (q && !(c.plate + ' ' + c.driver).toLowerCase().includes(q)) return;
     const g = S.byPlate.get(c.plate), t = totals([g]), on = isOnShift(c), al = carAlerts(c);
     const alk = al.some(a => a.kind === 'bad') ? 'bad' : al.length ? 'warn' : '';
     const last = g.lastEv ? g.lastEv.ts : (c.lastTs ? new Date(c.lastTs) : null);
-    const sub = on ? 'на смене' + (c.shift ? ' с ' + tstr(new Date(c.shift.ts)) : '') + ' · ' + esc(c.driver) : esc(c.driver) + (last ? ' · ' + dt(last) : '');
+    const sub = on ? (c.shift ? L('onShiftSince', { t: tstr(new Date(c.shift.ts)) }) : L('onShift')) + ' · ' + esc(c.driver) : esc(c.driver) + (last ? ' · ' + dt(last) : '');
     html += `<li data-p="${esc(c.plate)}" class="${S.sel === c.plate ? 'on' : ''}${c.active === false ? ' off' : ''}"><span class="dot${alk ? ' ' + alk : on ? ' on' : ''}"${al.length ? ` title="${al.map(a => a.text).join(', ')}"` : ''}></span>` +
       `<b>${esc(c.plate)}</b><span class="km">${t.km ? km(t.km) : ''}</span><span class="sub">${sub}</span></li>`;
   });
@@ -344,13 +343,13 @@ function renderTiles(gs) {
   const t = totals(gs), le = t.loaded + t.empty;
   const tile = (label, val, sub, color) => `<div class="tile"><span>${color ? `<i style="background:${color}"></i>` : ''}${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
   $('tiles').innerHTML =
-    tile('Пробег', km(t.km), `${t.shifts} смен · ${hrs(t.ms)}`) +
-    tile('Гружёный', km(t.loaded), le ? pct(t.loaded, le) + '% от гружёного+пустого' : '', 'var(--s-loaded)') +
-    tile('Пустой', km(t.empty), le ? pct(t.empty, le) + '%' : '', 'var(--s-empty)') +
-    tile('Загрузок / разгрузок', `${t.loads} / ${t.unloads}`, '') +
-    tile('Дизель', lit(t.diesel), `${t.fuels} заправок`) +
+    tile(L('tMileage'), km(t.km), `${L('shiftsN', { n: t.shifts })} · ${hrs(t.ms)}`) +
+    tile(L('tLoaded'), km(t.loaded), le ? L('pctOfLE', { p: pct(t.loaded, le) }) : '', 'var(--s-loaded)') +
+    tile(L('tEmpty'), km(t.empty), le ? pct(t.empty, le) + '%' : '', 'var(--s-empty)') +
+    tile(L('tLU'), `${t.loads} / ${t.unloads}`, '') +
+    tile(L('tDiesel'), lit(t.diesel), L('fuelsN', { n: t.fuels })) +
     tile('AdBlue', lit(t.adblue), '') +
-    tile('Расход', t.km > 300 && t.diesel ? nf(t.diesel / t.km * 100, 1) + ' л/100' : '—', 'заправлено ÷ пробег, примерно');
+    tile(L('tCons'), t.km > 300 && t.diesel ? nf(t.diesel / t.km * 100, 1) + ' ' + L('u_l100') : '—', L('consSub'));
 }
 
 /* ---------- универсальная таблица: сортировка + CSV ---------- */
@@ -360,7 +359,7 @@ function table(id, cols, rows, opt = {}) {
     const c = cols.find(c => c.k === st.k);
     if (c) rows = rows.slice().sort((a, b) => { const x = c.s(a), y = c.s(b); return (x < y ? -1 : x > y ? 1 : 0) * (st.asc ? 1 : -1); });
   }
-  if (!rows.length) return `<div class="tw"><div class="none">${opt.empty || 'Нет записей за период'}</div></div>`;
+  if (!rows.length) return `<div class="tw"><div class="none">${opt.empty || L('noRecords')}</div></div>`;
   TABLES[id] = { cols, rows, name: opt.name || id };
   const th = cols.map(c => `<th data-tb="${id}" data-k="${c.k}" class="${c.num ? 'num' : ''}${st && st.k === c.k ? ' sorted' + (st.asc ? ' asc' : '') : ''}"${c.s ? '' : ' style="cursor:default"'}>${c.h}</th>`).join('');
   const tb = rows.map((r, i) => `<tr${opt.click ? ` class="click" data-tb="${id}" data-i="${i}"` : ''}>` +
@@ -376,13 +375,13 @@ function csv(id) {
   const lines = [t.cols.map(c => q(c.h.replace(/<[^>]+>/g, ''))).join(';')].concat(t.shown.map(r => t.cols.map(c => q(c.csv ? c.csv(r) : c.html(r).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())).join(';')));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = `${t.name} ${S.sel === ALL ? 'все машины' : S.sel} ${dkey(S.from)}_${dkey(addDays(S.to, -1))}.csv`;
+  a.download = `${t.name} ${S.sel === ALL ? L('csvAll') : S.sel} ${dkey(S.from)}_${dkey(addDays(S.to, -1))}.csv`;
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const csvBtn = id => `<button class="btn" data-csv="${id}">⭳ CSV (Excel)</button>`;
-const carCol = () => S.sel === ALL ? [{ k: 'car', h: 'Машина', nw: 1, html: r => `<b>${esc(r.plate)}</b><small>${esc(r.driver)}</small>`, s: r => r.plate, csv: r => r.plate + ' (' + r.driver + ')' }] : [];
+const carCol = () => S.sel === ALL ? [{ k: 'car', h: L('colCar'), nw: 1, html: r => `<b>${esc(r.plate)}</b><small>${esc(r.driver)}</small>`, s: r => r.plate, csv: r => r.plate + ' (' + r.driver + ')' }] : [];
 const evCell = e => e ? `<span class="ev"><i style="background:${TYPES[e.type].color}"></i>${TYPES[e.type].label}</span>` : '';
-const timeCell = e => `${dt(e.ts)}${e.pressed ? ` <span class="fixed" title="Время по тахографу. В приложении нажато ${dt(e.pressed)}">✎</span>` : ''}`;
+const timeCell = e => `${dt(e.ts)}${e.pressed ? ` <span class="fixed" title="${L('tachoTime', { t: dt(e.pressed) })}">✎</span>` : ''}`;
 const pctBar = (a, b) => { const p = pct(a, b); return p == null ? '—' : `${p}%<span class="pct"><span style="width:${p}%"></span></span>`; };
 
 /* ---------- Сводка ---------- */
@@ -391,43 +390,43 @@ function viewSummary(gs) {
   if (S.sel === ALL) {
     const rows = S.cars.map(c => { const g = S.byPlate.get(c.plate), t = totals([g]); return { c, g, t, plate: c.plate, driver: c.driver, on: isOnShift(c) }; });
     const T = totals(gs);
-    html += `<div class="bar"><h2>Машины за ${periodText()}</h2>${csvBtn('cars')}</div>` + table('cars', [
-      { k: 'plate', h: 'Машина / водитель', nw: 1, html: r => `<b>${esc(r.plate)}</b><small>${esc(r.driver)}</small>`, s: r => r.plate, csv: r => r.plate + ' (' + r.driver + ')' },
-      { k: 'st', h: 'Статус', nw: 1, html: r => r.on ? `<span class="pill on">● на смене</span>` : (r.c.active === false ? '<span class="muted">отключён</span>' : '<span class="muted">не на смене</span>'), s: r => r.on ? 0 : 1, csv: r => r.on ? 'на смене' : 'не на смене' },
-      { k: 'last', h: 'Последняя запись', nw: 1, html: r => r.g.lastEv ? `${dt(r.g.lastEv.ts)}<small>${TYPES[r.g.lastEv.type].label}${r.g.lastEv.place ? ' · ' + esc(r.g.lastEv.place) : ''}</small>` : '—', s: r => r.g.lastEv ? +r.g.lastEv.ts : 0 },
-      { k: 'odo', h: 'Одометр', num: 1, html: r => nf(r.g.lastOdo), s: r => r.g.lastOdo || 0 },
-      { k: 'km', h: 'Пробег', num: 1, html: r => km(r.t.km), s: r => r.t.km, csv: r => Math.round(r.t.km) },
-      { k: 'ld', h: 'Гружёный', num: 1, html: r => km(r.t.loaded), s: r => r.t.loaded, csv: r => Math.round(r.t.loaded) },
-      { k: 'em', h: 'Пустой', num: 1, html: r => km(r.t.empty), s: r => r.t.empty, csv: r => Math.round(r.t.empty) },
-      { k: 'pc', h: '% гружёного', num: 1, html: r => pctBar(r.t.loaded, r.t.loaded + r.t.empty), s: r => pct(r.t.loaded, r.t.loaded + r.t.empty) ?? -1, csv: r => pct(r.t.loaded, r.t.loaded + r.t.empty) ?? '' },
-      { k: 'sh', h: 'Смен', num: 1, html: r => r.t.shifts, s: r => r.t.shifts },
-      { k: 'hr', h: 'На смене', num: 1, html: r => hrs(r.t.ms), s: r => r.t.ms, csv: r => nf(r.t.ms / 3600e3, 1) },
-      { k: 'ds', h: 'Дизель', num: 1, html: r => lit(r.t.diesel), s: r => r.t.diesel, csv: r => r.t.diesel },
+    html += `<div class="bar"><h2>${L('carsFor', { p: periodText() })}</h2>${csvBtn('cars')}</div>` + table('cars', [
+      { k: 'plate', h: L('colCarDriver'), nw: 1, html: r => `<b>${esc(r.plate)}</b><small>${esc(r.driver)}</small>`, s: r => r.plate, csv: r => r.plate + ' (' + r.driver + ')' },
+      { k: 'st', h: L('colStatus'), nw: 1, html: r => r.on ? `<span class="pill on">● ${L('onShift')}</span>` : `<span class="muted">${L(r.c.active === false ? 'carOff' : 'notOnShift')}</span>`, s: r => r.on ? 0 : 1, csv: r => L(r.on ? 'onShift' : 'notOnShift') },
+      { k: 'last', h: L('colLast'), nw: 1, html: r => r.g.lastEv ? `${dt(r.g.lastEv.ts)}<small>${TYPES[r.g.lastEv.type].label}${r.g.lastEv.place ? ' · ' + esc(r.g.lastEv.place) : ''}</small>` : '—', s: r => r.g.lastEv ? +r.g.lastEv.ts : 0 },
+      { k: 'odo', h: L('colOdo'), num: 1, html: r => nf(r.g.lastOdo), s: r => r.g.lastOdo || 0 },
+      { k: 'km', h: L('tMileage'), num: 1, html: r => km(r.t.km), s: r => r.t.km, csv: r => Math.round(r.t.km) },
+      { k: 'ld', h: L('tLoaded'), num: 1, html: r => km(r.t.loaded), s: r => r.t.loaded, csv: r => Math.round(r.t.loaded) },
+      { k: 'em', h: L('tEmpty'), num: 1, html: r => km(r.t.empty), s: r => r.t.empty, csv: r => Math.round(r.t.empty) },
+      { k: 'pc', h: L('colPctLoaded'), num: 1, html: r => pctBar(r.t.loaded, r.t.loaded + r.t.empty), s: r => pct(r.t.loaded, r.t.loaded + r.t.empty) ?? -1, csv: r => pct(r.t.loaded, r.t.loaded + r.t.empty) ?? '' },
+      { k: 'sh', h: L('colShifts'), num: 1, html: r => r.t.shifts, s: r => r.t.shifts },
+      { k: 'hr', h: L('colOnShift'), num: 1, html: r => hrs(r.t.ms), s: r => r.t.ms, csv: r => nf(r.t.ms / 3600e3, 1) },
+      { k: 'ds', h: L('tDiesel'), num: 1, html: r => lit(r.t.diesel), s: r => r.t.diesel, csv: r => r.t.diesel },
       { k: 'ab', h: 'AdBlue', num: 1, html: r => lit(r.t.adblue), s: r => r.t.adblue, csv: r => r.t.adblue },
-      { k: 'l100', h: 'л/100', num: 1, html: r => r.t.km > 300 && r.t.diesel ? nf(r.t.diesel / r.t.km * 100, 1) : '—', s: r => r.t.km ? r.t.diesel / r.t.km : 0 },
-    ], rows, { name: 'Машины', click: r => selectCar(r.plate), sort: { k: 'km', asc: false },
-      foot: ['Итого', '', '', '', km(T.km), km(T.loaded), km(T.empty), pctBar(T.loaded, T.loaded + T.empty), T.shifts, hrs(T.ms), lit(T.diesel), lit(T.adblue), T.km > 300 && T.diesel ? nf(T.diesel / T.km * 100, 1) : '—'] });
-    html += '<p class="note">Нажмите на строку, чтобы открыть машину. Пробег — по одометру смен, начатых в периоде; гружёный/пустой — часть этого пробега между отметками загрузки и разгрузки.</p><div style="height:18px"></div>';
+      { k: 'l100', h: L('u_l100'), num: 1, html: r => r.t.km > 300 && r.t.diesel ? nf(r.t.diesel / r.t.km * 100, 1) : '—', s: r => r.t.km ? r.t.diesel / r.t.km : 0 },
+    ], rows, { name: L('tblCars'), click: r => selectCar(r.plate), sort: { k: 'km', asc: false },
+      foot: [L('total'), '', '', '', km(T.km), km(T.loaded), km(T.empty), pctBar(T.loaded, T.loaded + T.empty), T.shifts, hrs(T.ms), lit(T.diesel), lit(T.adblue), T.km > 300 && T.diesel ? nf(T.diesel / T.km * 100, 1) : '—'] });
+    html += `<p class="note">${L('noteSummary')}</p><div style="height:18px"></div>`;
   }
   const bs = buckets(gs, S.gran);
-  html += `<div class="bar"><h2>Пробег по ${S.gran === 'day' ? 'дням' : S.gran === 'week' ? 'неделям' : 'месяцам'}${S.sel === ALL ? ' — весь автопарк' : ''}</h2>` +
-    `<div class="seg" id="gran"><button data-g="day" class="${S.gran === 'day' ? 'on' : ''}">День</button><button data-g="week" class="${S.gran === 'week' ? 'on' : ''}">Неделя</button><button data-g="month" class="${S.gran === 'month' ? 'on' : ''}">Месяц</button></div>${csvBtn('periods')}</div>`;
-  html += `<div class="chart" id="chart"><div class="legend"><span><i style="background:var(--s-loaded)"></i>Гружёный</span><span><i style="background:var(--s-empty)"></i>Пустой</span><span><i style="background:var(--s-other)"></i>Прочий (без отметок груза)</span></div><svg id="chartSvg"></svg><div class="tip" id="tip" hidden></div></div>`;
+  html += `<div class="bar"><h2>${L(S.gran === 'day' ? 'byDay' : S.gran === 'week' ? 'byWeek' : 'byMonth')}${S.sel === ALL ? L('wholeFleet') : ''}</h2>` +
+    `<div class="seg" id="gran"><button data-g="day" class="${S.gran === 'day' ? 'on' : ''}">${L('gDay')}</button><button data-g="week" class="${S.gran === 'week' ? 'on' : ''}">${L('gWeek')}</button><button data-g="month" class="${S.gran === 'month' ? 'on' : ''}">${L('gMonth')}</button></div>${csvBtn('periods')}</div>`;
+  html += `<div class="chart" id="chart"><div class="legend"><span><i style="background:var(--s-loaded)"></i>${L('tLoaded')}</span><span><i style="background:var(--s-empty)"></i>${L('tEmpty')}</span><span><i style="background:var(--s-other)"></i>${L('legendOther')}</span></div><svg id="chartSvg"></svg><div class="tip" id="tip" hidden></div></div>`;
   const B = bs.reduce((t, b) => { ['km', 'loaded', 'empty', 'other', 'shifts', 'ms', 'diesel', 'adblue'].forEach(k => t[k] += b[k]); return t; }, { km: 0, loaded: 0, empty: 0, other: 0, shifts: 0, ms: 0, diesel: 0, adblue: 0 });
   html += table('periods', [
-    { k: 'd', h: S.gran === 'day' ? 'День' : S.gran === 'week' ? 'Неделя (пн–вс)' : 'Месяц', nw: 1, html: r => bucketLabel(r.d, S.gran, true), s: r => +r.d },
-    { k: 'km', h: 'Пробег', num: 1, html: r => r.km ? km(r.km) : '—', s: r => r.km, csv: r => Math.round(r.km) },
-    { k: 'ld', h: 'Гружёный', num: 1, html: r => r.loaded ? km(r.loaded) : '—', s: r => r.loaded, csv: r => Math.round(r.loaded) },
-    { k: 'em', h: 'Пустой', num: 1, html: r => r.empty ? km(r.empty) : '—', s: r => r.empty, csv: r => Math.round(r.empty) },
-    { k: 'ot', h: 'Прочий', num: 1, html: r => r.other ? km(r.other) : '—', s: r => r.other, csv: r => Math.round(r.other) },
-    { k: 'pc', h: '% гружёного', num: 1, html: r => pctBar(r.loaded, r.loaded + r.empty), s: r => pct(r.loaded, r.loaded + r.empty) ?? -1, csv: r => pct(r.loaded, r.loaded + r.empty) ?? '' },
-    { k: 'sh', h: 'Смен', num: 1, html: r => r.shifts || '—', s: r => r.shifts },
-    { k: 'hr', h: 'На смене', num: 1, html: r => r.ms ? hrs(r.ms) : '—', s: r => r.ms, csv: r => nf(r.ms / 3600e3, 1) },
-    { k: 'ds', h: 'Дизель', num: 1, html: r => lit(r.diesel), s: r => r.diesel, csv: r => r.diesel },
+    { k: 'd', h: L(S.gran === 'day' ? 'gDay' : S.gran === 'week' ? 'weekMS' : 'gMonth'), nw: 1, html: r => bucketLabel(r.d, S.gran, true), s: r => +r.d },
+    { k: 'km', h: L('tMileage'), num: 1, html: r => r.km ? km(r.km) : '—', s: r => r.km, csv: r => Math.round(r.km) },
+    { k: 'ld', h: L('tLoaded'), num: 1, html: r => r.loaded ? km(r.loaded) : '—', s: r => r.loaded, csv: r => Math.round(r.loaded) },
+    { k: 'em', h: L('tEmpty'), num: 1, html: r => r.empty ? km(r.empty) : '—', s: r => r.empty, csv: r => Math.round(r.empty) },
+    { k: 'ot', h: L('colOther'), num: 1, html: r => r.other ? km(r.other) : '—', s: r => r.other, csv: r => Math.round(r.other) },
+    { k: 'pc', h: L('colPctLoaded'), num: 1, html: r => pctBar(r.loaded, r.loaded + r.empty), s: r => pct(r.loaded, r.loaded + r.empty) ?? -1, csv: r => pct(r.loaded, r.loaded + r.empty) ?? '' },
+    { k: 'sh', h: L('colShifts'), num: 1, html: r => r.shifts || '—', s: r => r.shifts },
+    { k: 'hr', h: L('colOnShift'), num: 1, html: r => r.ms ? hrs(r.ms) : '—', s: r => r.ms, csv: r => nf(r.ms / 3600e3, 1) },
+    { k: 'ds', h: L('tDiesel'), num: 1, html: r => lit(r.diesel), s: r => r.diesel, csv: r => r.diesel },
     { k: 'ab', h: 'AdBlue', num: 1, html: r => lit(r.adblue), s: r => r.adblue, csv: r => r.adblue },
-  ], bs.slice().reverse(), { name: 'Пробег по периодам',
-    foot: ['Итого', km(B.km), km(B.loaded), km(B.empty), km(B.other), pctBar(B.loaded, B.loaded + B.empty), B.shifts, hrs(B.ms), lit(B.diesel), lit(B.adblue)] });
-  html += '<p class="note">Пробег смены относится к дню (неделе, месяцу) её начала. Неделя — с понедельника по воскресенье.</p>';
+  ], bs.slice().reverse(), { name: L('tblPeriods'),
+    foot: [L('total'), km(B.km), km(B.loaded), km(B.empty), km(B.other), pctBar(B.loaded, B.loaded + B.empty), B.shifts, hrs(B.ms), lit(B.diesel), lit(B.adblue)] });
+  html += `<p class="note">${L('notePeriods')}</p>`;
   $('view').innerHTML = html;
   drawChart(bs);
 }
@@ -435,15 +434,15 @@ function viewSummary(gs) {
 /* ---------- график: составные столбцы гружёный/пустой/прочий ---------- */
 function drawChart(bs) {
   const box = $('chart'), svg = $('chartSvg'); if (!svg) return;
-  const W = box.clientWidth - 24, H = 220, L = 48, Rr = 8, T = 8, Bm = 24, pw = W - L - Rr, ph = H - T - Bm;
+  const W = box.clientWidth - 24, H = 220, LP = 48, Rr = 8, T = 8, Bm = 24, pw = W - LP - Rr, ph = H - T - Bm;
   const max = Math.max(1, ...bs.map(b => b.km));
   const step = niceStep(max / 4), top = Math.ceil(max / step) * step;
   const y = v => T + ph - v / top * ph, n = bs.length, slot = pw / Math.max(n, 1), bw = Math.max(3, Math.min(40, slot * 0.62));
   let g = '';
-  for (let v = 0; v <= top + 1e-6; v += step) g += `<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="#334155" stroke-width="1"${v ? ' stroke-dasharray="2 4"' : ''}/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${nf(v)}</text>`;
+  for (let v = 0; v <= top + 1e-6; v += step) g += `<line x1="${LP}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="#334155" stroke-width="1"${v ? ' stroke-dasharray="2 4"' : ''}/><text x="${LP - 6}" y="${y(v) + 4}" text-anchor="end">${nf(v)}</text>`;
   const every = Math.ceil(n / Math.max(1, Math.floor(pw / 46)));
   bs.forEach((b, i) => {
-    const x = L + i * slot + (slot - bw) / 2;
+    const x = LP + i * slot + (slot - bw) / 2;
     const segs = [['loaded', 'var(--s-loaded)'], ['empty', 'var(--s-empty)'], ['other', 'var(--s-other)']].filter(([k]) => b[k] > 0.5);
     let base = 0;
     segs.forEach(([k, col], j) => {
@@ -452,7 +451,7 @@ function drawChart(bs) {
       base += b[k];
     });
     if (i % every === 0) g += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${bucketLabel(b.d, S.gran === 'month' ? 'monthShort' : S.gran)}</text>`;
-    g += `<rect class="hit" data-i="${i}" x="${L + i * slot}" y="${T}" width="${slot}" height="${ph}" fill="transparent"/>`;
+    g += `<rect class="hit" data-i="${i}" x="${LP + i * slot}" y="${T}" width="${slot}" height="${ph}" fill="transparent"/>`;
   });
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H); svg.innerHTML = g;
   const tip = $('tip');
@@ -460,11 +459,11 @@ function drawChart(bs) {
     const r = e.target.closest('.hit'); if (!r) { tip.hidden = true; return; }
     const b = bs[+r.dataset.i];
     svg.querySelectorAll('.hit').forEach(h => h.setAttribute('fill', h === r ? 'rgb(148 163 184 / .08)' : 'transparent'));
-    tip.innerHTML = `<b>${bucketLabel(b.d, S.gran, true)}</b><div><span>Пробег</span><span>${km(b.km)}</span></div>` +
-      `<div><span><i style="background:var(--s-loaded)"></i>Гружёный</span><span>${km(b.loaded)}</span></div>` +
-      `<div><span><i style="background:var(--s-empty)"></i>Пустой</span><span>${km(b.empty)}</span></div>` +
-      (b.other ? `<div><span><i style="background:var(--s-other)"></i>Прочий</span><span>${km(b.other)}</span></div>` : '') +
-      `<div><span>Смен</span><span>${b.shifts}</span></div>` + (b.diesel ? `<div><span>Дизель</span><span>${lit(b.diesel)}</span></div>` : '');
+    tip.innerHTML = `<b>${bucketLabel(b.d, S.gran, true)}</b><div><span>${L('tMileage')}</span><span>${km(b.km)}</span></div>` +
+      `<div><span><i style="background:var(--s-loaded)"></i>${L('tLoaded')}</span><span>${km(b.loaded)}</span></div>` +
+      `<div><span><i style="background:var(--s-empty)"></i>${L('tEmpty')}</span><span>${km(b.empty)}</span></div>` +
+      (b.other ? `<div><span><i style="background:var(--s-other)"></i>${L('colOther')}</span><span>${km(b.other)}</span></div>` : '') +
+      `<div><span>${L('colShifts')}</span><span>${b.shifts}</span></div>` + (b.diesel ? `<div><span>${L('tDiesel')}</span><span>${lit(b.diesel)}</span></div>` : '');
     tip.hidden = false;
     const bx = box.getBoundingClientRect(), tx = e.clientX - bx.left + 14;
     tip.style.left = Math.min(tx, bx.width - tip.offsetWidth - 8) + 'px'; tip.style.top = '30px';
@@ -479,21 +478,21 @@ function viewShifts(gs) {
   const rows = pShifts(gs);
   const T = rows.reduce((t, s) => { t.km += s.km; t.loaded += s.loaded; t.empty += s.empty; t.ms += s.ms || 0; return t; }, { km: 0, loaded: 0, empty: 0, ms: 0 });
   const cols = [...carCol(),
-    { k: 'st', h: 'Начало смены', nw: 1, html: r => `${timeCell(r.start)}<small>${WD[r.start.ts.getDay()]} · ${esc(r.start.place) || coordTxt(r.start) || ''}</small>`, s: r => +r.start.ts, csv: r => dt(r.start.ts) },
-    { k: 'en', h: 'Конец смены', nw: 1, html: r => r.end ? `${timeCell(r.end)}<small>${esc(r.end.place) || coordTxt(r.end)}</small>` : r.open ? '<span class="pill on">● идёт</span>' : '<span class="warn">нет отметки конца</span>', s: r => r.end ? +r.end.ts : 9e15, csv: r => r.end ? dt(r.end.ts) : (r.open ? 'идёт' : 'нет отметки') },
-    { k: 'du', h: 'Длительность', num: 1, html: r => { const d = dur(r.ms); return r.ms > 15 * 3600e3 ? `<span class="bad" title="Больше 15 ч">${d}</span>` : r.ms > 13 * 3600e3 ? `<span class="warn" title="Больше 13 ч">${d}</span>` : d; }, s: r => r.ms || 0 },
-    { k: 'o1', h: 'Одометр начала', num: 1, html: r => nf(r.start.odo), s: r => r.start.odo },
-    { k: 'o2', h: 'Одометр конца', num: 1, html: r => r.end ? nf(r.end.odo) : `<span class="muted">${nf(r.maxOdo)}</span>`, s: r => r.end ? r.end.odo : r.maxOdo },
-    { k: 'km', h: 'Пробег', num: 1, html: r => `<b>${km(r.km)}</b>`, s: r => r.km, csv: r => Math.round(r.km) },
-    { k: 'ld', h: 'Гружёный', num: 1, html: r => r.loaded ? km(r.loaded) : '—', s: r => r.loaded, csv: r => Math.round(r.loaded) },
-    { k: 'em', h: 'Пустой', num: 1, html: r => r.empty ? km(r.empty) : '—', s: r => r.empty, csv: r => Math.round(r.empty) },
-    { k: 'lu', h: 'Загр. / разгр.', num: 1, html: r => `${r.loads} / ${r.unloads}`, s: r => r.loads + r.unloads },
-    { k: 'ds', h: 'Дизель', num: 1, html: r => lit(r.diesel), s: r => r.diesel, csv: r => r.diesel },
+    { k: 'st', h: L('type_start'), nw: 1, html: r => `${timeCell(r.start)}<small>${wd(r.start.ts)} · ${esc(r.start.place) || coordTxt(r.start) || ''}</small>`, s: r => +r.start.ts, csv: r => dt(r.start.ts) },
+    { k: 'en', h: L('type_end'), nw: 1, html: r => r.end ? `${timeCell(r.end)}<small>${esc(r.end.place) || coordTxt(r.end)}</small>` : r.open ? `<span class="pill on">● ${L('running')}</span>` : `<span class="warn">${L('noEndMark')}</span>`, s: r => r.end ? +r.end.ts : 9e15, csv: r => r.end ? dt(r.end.ts) : L(r.open ? 'running' : 'noMark') },
+    { k: 'du', h: L('colDur'), num: 1, html: r => { const d = dur(r.ms); return r.ms > 15 * 3600e3 ? `<span class="bad" title="${L('over15')}">${d}</span>` : r.ms > 13 * 3600e3 ? `<span class="warn" title="${L('over13')}">${d}</span>` : d; }, s: r => r.ms || 0 },
+    { k: 'o1', h: L('colOdo1'), num: 1, html: r => nf(r.start.odo), s: r => r.start.odo },
+    { k: 'o2', h: L('colOdo2'), num: 1, html: r => r.end ? nf(r.end.odo) : `<span class="muted">${nf(r.maxOdo)}</span>`, s: r => r.end ? r.end.odo : r.maxOdo },
+    { k: 'km', h: L('tMileage'), num: 1, html: r => `<b>${km(r.km)}</b>`, s: r => r.km, csv: r => Math.round(r.km) },
+    { k: 'ld', h: L('tLoaded'), num: 1, html: r => r.loaded ? km(r.loaded) : '—', s: r => r.loaded, csv: r => Math.round(r.loaded) },
+    { k: 'em', h: L('tEmpty'), num: 1, html: r => r.empty ? km(r.empty) : '—', s: r => r.empty, csv: r => Math.round(r.empty) },
+    { k: 'lu', h: L('colLU'), num: 1, html: r => `${r.loads} / ${r.unloads}`, s: r => r.loads + r.unloads },
+    { k: 'ds', h: L('tDiesel'), num: 1, html: r => lit(r.diesel), s: r => r.diesel, csv: r => r.diesel },
   ];
-  const foot = [...(S.sel === ALL ? ['Итого'] : []), S.sel === ALL ? `${rows.length} смен` : `Итого: ${rows.length} смен`, '', hrs(T.ms), '', '', km(T.km), km(T.loaded), km(T.empty), '', ''];
-  $('view').innerHTML = `<div class="bar"><h2>Смены за ${periodText()}</h2>${csvBtn('shifts')}</div>` +
-    table('shifts', cols, rows, { name: 'Смены', sort: { k: 'st', asc: false }, foot }) +
-    '<p class="note">✎ — водитель указал время по тахографу (наведите, чтобы увидеть, когда нажал в приложении). Длительность больше 13 ч — жёлтым, больше 15 ч — красным.</p>';
+  const foot = [...(S.sel === ALL ? [L('total')] : []), S.sel === ALL ? L('shiftsN', { n: rows.length }) : `${L('total')}: ${L('shiftsN', { n: rows.length })}`, '', hrs(T.ms), '', '', km(T.km), km(T.loaded), km(T.empty), '', ''];
+  $('view').innerHTML = `<div class="bar"><h2>${L('shiftsFor', { p: periodText() })}</h2>${csvBtn('shifts')}</div>` +
+    table('shifts', cols, rows, { name: L('tblShifts'), sort: { k: 'st', asc: false }, foot }) +
+    `<p class="note">${L('noteShifts')}</p>`;
 }
 
 /* ---------- Гружёный / пустой пробег ---------- */
@@ -501,25 +500,24 @@ function viewLegs(gs) {
   const rows = pLegs(gs);
   const t = { loaded: 0, empty: 0, nl: 0, ne: 0 };
   rows.forEach(l => { t[l.kind] += Math.max(0, l.km); l.kind === 'loaded' ? t.nl++ : t.ne++; });
-  const pt = (e, open, g) => e ? `<span class="nw">${evCell(e)} · ${timeCell(e)}</span><small>${esc(e.place) || 'населённый пункт не определён'}</small><small>${mapLink(e)} · ${nf(e.odo)} км</small>`
-    : `<span class="muted">${open ? (g === 'loaded' ? 'в пути, разгрузки ещё нет' : 'ожидание следующей загрузки') : ''}</span>`;
+  const pt = (e, open, g) => e ? `<span class="nw">${evCell(e)} · ${timeCell(e)}</span><small>${esc(e.place) || L('placeUnknown')}</small><small>${mapLink(e)} · ${nf(e.odo)} ${L('u_km')}</small>`
+    : `<span class="muted">${open ? L(g === 'loaded' ? 'enRoute' : 'waitingLoad') : ''}</span>`;
   const cols = [
-    { k: 'kind', h: 'Пробег', nw: 1, html: r => `<span class="tag ${r.kind}"><i style="background:var(--s-${r.kind})"></i>${r.kind === 'loaded' ? 'Гружёный' : 'Пустой'}</span>${r.open ? '<small>текущий</small>' : ''}`, s: r => r.kind, csv: r => (r.kind === 'loaded' ? 'Гружёный' : 'Пустой') + (r.open ? ' (текущий)' : '') },
+    { k: 'kind', h: L('tMileage'), nw: 1, html: r => `<span class="tag ${r.kind}"><i style="background:var(--s-${r.kind})"></i>${L(r.kind === 'loaded' ? 'tLoaded' : 'tEmpty')}</span>${r.open ? `<small>${L('current')}</small>` : ''}`, s: r => r.kind, csv: r => L(r.kind === 'loaded' ? 'tLoaded' : 'tEmpty') + (r.open ? ` (${L('current')})` : '') },
     ...carCol(),
-    { k: 'a', h: 'Откуда', html: r => pt(r.a), s: r => +r.a.ts, csv: r => `${TYPES[r.a.type].label} ${dt(r.a.ts)} ${r.a.place} ${coordTxt(r.a)} одометр ${r.a.odo}` },
-    { k: 'b', h: 'Куда', html: r => pt(r.b, r.open, r.kind), s: r => r.b ? +r.b.ts : 9e15, csv: r => r.b ? `${TYPES[r.b.type].label} ${dt(r.b.ts)} ${r.b.place} ${coordTxt(r.b)} одометр ${r.b.odo}` : (r.open ? 'текущий' : '') },
-    { k: 'km', h: 'Км по одометру', num: 1, html: r => r.km < 0 ? `<span class="bad" title="Одометр уменьшился — проверьте записи">⚠ ${nf(r.km)}</span>` : `<b>${km(r.km)}</b>${r.open ? '<small>на сейчас</small>' : ''}`, s: r => r.km, csv: r => Math.round(r.km) },
-    { k: 'air', h: 'По прямой', num: 1, html: r => r.air == null ? '—' : km(r.air) + (r.air > 20 && r.km > 0 ? `<small>×${nf(r.km / r.air, 2)}</small>` : ''), s: r => r.air || 0, csv: r => r.air == null ? '' : Math.round(r.air) },
-    { k: 'ms', h: 'Время', num: 1, html: r => r.ms == null ? '—' : dur(r.ms), s: r => r.ms || 0 },
+    { k: 'a', h: L('colFrom'), html: r => pt(r.a), s: r => +r.a.ts, csv: r => `${TYPES[r.a.type].label} ${dt(r.a.ts)} ${r.a.place} ${coordTxt(r.a)} ${L('odometer')} ${r.a.odo}` },
+    { k: 'b', h: L('colTo'), html: r => pt(r.b, r.open, r.kind), s: r => r.b ? +r.b.ts : 9e15, csv: r => r.b ? `${TYPES[r.b.type].label} ${dt(r.b.ts)} ${r.b.place} ${coordTxt(r.b)} ${L('odometer')} ${r.b.odo}` : (r.open ? L('current') : '') },
+    { k: 'km', h: L('colKmOdo'), num: 1, html: r => r.km < 0 ? `<span class="bad" title="${L('odoDecr')}">⚠ ${nf(r.km)}</span>` : `<b>${km(r.km)}</b>${r.open ? `<small>${L('asOfNow')}</small>` : ''}`, s: r => r.km, csv: r => Math.round(r.km) },
+    { k: 'air', h: L('colAir'), num: 1, html: r => r.air == null ? '—' : km(r.air) + (r.air > 20 && r.km > 0 ? `<small>×${nf(r.km / r.air, 2)}</small>` : ''), s: r => r.air || 0, csv: r => r.air == null ? '' : Math.round(r.air) },
+    { k: 'ms', h: L('colTime'), num: 1, html: r => r.ms == null ? '—' : dur(r.ms), s: r => r.ms || 0 },
   ];
   $('view').innerHTML =
-    `<div class="tiles"><div class="tile"><span><i style="background:var(--s-loaded)"></i>Гружёный пробег</span><b>${km(t.loaded)}</b><small>${t.nl} плеч · в среднем ${t.nl ? km(t.loaded / t.nl) : '—'}</small></div>` +
-    `<div class="tile"><span><i style="background:var(--s-empty)"></i>Пустой пробег</span><b>${km(t.empty)}</b><small>${t.ne} плеч · в среднем ${t.ne ? km(t.empty / t.ne) : '—'}</small></div>` +
-    `<div class="tile"><span>Доля гружёного</span><b>${pct(t.loaded, t.loaded + t.empty) ?? '—'}%</b><small>пустого ${pct(t.empty, t.loaded + t.empty) ?? '—'}%</small></div></div>` +
-    `<div class="bar"><h2>Плечи за ${periodText()}</h2>${csvBtn('legs')}</div>` +
-    table('legs', cols, rows, { name: 'Гружёный и пустой пробег', sort: { k: 'a', asc: false } }) +
-    '<p class="note">Гружёный — от загрузки до разгрузки (а также догруз → догруз и разгрузка → следующая точка разгрузки). Пустой — от разгрузки до следующей загрузки. ' +
-    'Км — по одометру, который вводит водитель; «по прямой» — расстояние между координатами GPS (×N — во сколько раз дорога длиннее). Плечо относится к периоду по времени его начала.</p>';
+    `<div class="tiles"><div class="tile"><span><i style="background:var(--s-loaded)"></i>${L('loadedMileage')}</span><b>${km(t.loaded)}</b><small>${L('legsN', { n: t.nl })} · ${L('avg', { k: t.nl ? km(t.loaded / t.nl) : '—' })}</small></div>` +
+    `<div class="tile"><span><i style="background:var(--s-empty)"></i>${L('emptyMileage')}</span><b>${km(t.empty)}</b><small>${L('legsN', { n: t.ne })} · ${L('avg', { k: t.ne ? km(t.empty / t.ne) : '—' })}</small></div>` +
+    `<div class="tile"><span>${L('shareLoaded')}</span><b>${pct(t.loaded, t.loaded + t.empty) ?? '—'}%</b><small>${L('emptyPct', { p: pct(t.empty, t.loaded + t.empty) ?? '—' })}</small></div></div>` +
+    `<div class="bar"><h2>${L('legsFor', { p: periodText() })}</h2>${csvBtn('legs')}</div>` +
+    table('legs', cols, rows, { name: L('tblLegs'), sort: { k: 'a', asc: false } }) +
+    `<p class="note">${L('noteLegs')}</p>`;
 }
 
 /* ---------- Заправки ---------- */
@@ -529,25 +527,25 @@ function viewFuel(gs) {
     return Object.assign(Object.create(e), { e, since: prev ? e.odo - prev.odo : null });
   });
   const T = rows.reduce((t, r) => { t.d += r.e.liters; t.a += r.e.adblue; return t; }, { d: 0, a: 0 });
-  const photos = e => e.photos.length ? e.photos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">📷${i + 1}</a>`).join(' ') : e.photoWarn ? '<span class="warn" title="Фото не сохранились на сервере, ждут на телефоне водителя">⚠</span>' : '—';
+  const photos = e => e.photos.length ? e.photos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">📷${i + 1}</a>`).join(' ') : e.photoWarn ? `<span class="warn" title="${L('photosWaitTitle')}">⚠</span>` : '—';
   const cols = [
-    { k: 't', h: 'Дата и время', nw: 1, html: r => timeCell(r.e), s: r => +r.e.ts, csv: r => dt(r.e.ts) },
+    { k: 't', h: L('colDateTime'), nw: 1, html: r => timeCell(r.e), s: r => +r.e.ts, csv: r => dt(r.e.ts) },
     ...carCol(),
-    { k: 'pl', h: 'Населённый пункт', html: r => esc(r.e.place) || '<span class="muted">—</span>', s: r => r.e.place },
-    { k: 'gps', h: 'Координаты', nw: 1, html: r => mapLink(r.e), s: r => r.e.lat || 0, csv: r => coordTxt(r.e) },
-    { k: 'odo', h: 'Одометр', num: 1, html: r => nf(r.e.odo), s: r => r.e.odo },
-    { k: 'd', h: 'Дизель', num: 1, html: r => lit(r.e.liters), s: r => r.e.liters, csv: r => r.e.liters || '' },
+    { k: 'pl', h: L('colPlace'), html: r => esc(r.e.place) || '<span class="muted">—</span>', s: r => r.e.place },
+    { k: 'gps', h: L('colCoords'), nw: 1, html: r => mapLink(r.e), s: r => r.e.lat || 0, csv: r => coordTxt(r.e) },
+    { k: 'odo', h: L('colOdo'), num: 1, html: r => nf(r.e.odo), s: r => r.e.odo },
+    { k: 'd', h: L('tDiesel'), num: 1, html: r => lit(r.e.liters), s: r => r.e.liters, csv: r => r.e.liters || '' },
     { k: 'a', h: 'AdBlue', num: 1, html: r => lit(r.e.adblue), s: r => r.e.adblue, csv: r => r.e.adblue || '' },
-    { k: 'since', h: 'Км с прошлой заправки', num: 1, html: r => r.since == null ? '<span class="muted">—</span>' : km(r.since), s: r => r.since || 0, csv: r => r.since ?? '' },
-    { k: 'l100', h: 'л/100 (прибл.)', num: 1, html: r => r.since > 200 && r.e.liters ? nf(r.e.liters / r.since * 100, 1) : '—', s: r => r.since > 200 ? r.e.liters / r.since : 0 },
-    { k: 'ph', h: 'Чеки', nw: 1, html: r => photos(r.e), s: r => r.e.photos.length, csv: r => r.e.photos.join(' ') },
+    { k: 'since', h: L('colSince'), num: 1, html: r => r.since == null ? '<span class="muted">—</span>' : km(r.since), s: r => r.since || 0, csv: r => r.since ?? '' },
+    { k: 'l100', h: L('colL100approx'), num: 1, html: r => r.since > 200 && r.e.liters ? nf(r.e.liters / r.since * 100, 1) : '—', s: r => r.since > 200 ? r.e.liters / r.since : 0 },
+    { k: 'ph', h: L('colReceipts'), nw: 1, html: r => photos(r.e), s: r => r.e.photos.length, csv: r => r.e.photos.join(' ') },
   ];
   // для carCol нужны plate/driver на верхнем уровне строки
   rows.forEach(r => { r.plate = r.e.plate; r.driver = r.e.driver; });
-  const foot = ['Итого', ...(S.sel === ALL ? [''] : []), `${rows.length} заправок`, '', '', lit(T.d), lit(T.a), '', '', ''];
-  $('view').innerHTML = `<div class="bar"><h2>Заправки за ${periodText()}</h2>${csvBtn('fuel')}</div>` +
-    table('fuel', cols, rows, { name: 'Заправки', sort: { k: 't', asc: false }, foot }) +
-    '<p class="note">л/100 по одной заправке — литры этой заправки ÷ км с прошлой заправки; точно только при заправке до полного бака.</p>';
+  const foot = [L('total'), ...(S.sel === ALL ? [''] : []), L('fuelsN', { n: rows.length }), '', '', lit(T.d), lit(T.a), '', '', ''];
+  $('view').innerHTML = `<div class="bar"><h2>${L('fuelFor', { p: periodText() })}</h2>${csvBtn('fuel')}</div>` +
+    table('fuel', cols, rows, { name: L('tblFuel'), sort: { k: 't', asc: false }, foot }) +
+    `<p class="note">${L('noteFuel')}</p>`;
 }
 
 /* ---------- Журнал: все записи ---------- */
@@ -556,20 +554,20 @@ function viewLog(gs) {
   const rows = pEvents(gs).filter(e => S.logTypes.has(e.type) &&
     (!q || `${e.plate} ${e.driver} ${e.place} ${TYPES[e.type].label}`.toLowerCase().includes(q)));
   const cols = [
-    { k: 't', h: 'Дата и время', nw: 1, html: r => timeCell(r), s: r => +r.ts, csv: r => dt(r.ts) },
-    { k: 'ty', h: 'Событие', nw: 1, html: r => evCell(r), s: r => r.type, csv: r => TYPES[r.type].label },
+    { k: 't', h: L('colDateTime'), nw: 1, html: r => timeCell(r), s: r => +r.ts, csv: r => dt(r.ts) },
+    { k: 'ty', h: L('colEvent'), nw: 1, html: r => evCell(r), s: r => r.type, csv: r => TYPES[r.type].label },
     ...carCol(),
-    { k: 'odo', h: 'Одометр', num: 1, html: r => nf(r.odo), s: r => r.odo },
-    { k: 'pl', h: 'Населённый пункт', html: r => esc(r.place) || '<span class="muted">—</span>', s: r => r.place },
-    { k: 'gps', h: 'Координаты', nw: 1, html: r => mapLink(r) + (r.acc != null ? `<small>± ${nf(r.acc)} м</small>` : ''), s: r => r.lat || 0, csv: r => coordTxt(r) },
-    { k: 'f', h: 'Дизель / AdBlue', num: 1, html: r => r.type === 'fuel' ? `${lit(r.liters)}${r.adblue ? `<small>AdBlue ${lit(r.adblue)}</small>` : ''}` : '', s: r => r.liters, csv: r => r.type === 'fuel' ? `${r.liters || ''} / ${r.adblue || ''}` : '' },
-    { k: 'ph', h: 'Фото', nw: 1, html: r => r.photos.length ? r.photos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">📷${i + 1}</a>`).join(' ') : r.photoWarn ? '<span class="warn" title="Фото ждут на телефоне водителя">⚠</span>' : '', s: r => r.photos.length, csv: r => r.photos.join(' ') },
+    { k: 'odo', h: L('colOdo'), num: 1, html: r => nf(r.odo), s: r => r.odo },
+    { k: 'pl', h: L('colPlace'), html: r => esc(r.place) || '<span class="muted">—</span>', s: r => r.place },
+    { k: 'gps', h: L('colCoords'), nw: 1, html: r => mapLink(r) + (r.acc != null ? `<small>± ${nf(r.acc)} ${L('u_m')}</small>` : ''), s: r => r.lat || 0, csv: r => coordTxt(r) },
+    { k: 'f', h: L('colDieselAd'), num: 1, html: r => r.type === 'fuel' ? `${lit(r.liters)}${r.adblue ? `<small>AdBlue ${lit(r.adblue)}</small>` : ''}` : '', s: r => r.liters, csv: r => r.type === 'fuel' ? `${r.liters || ''} / ${r.adblue || ''}` : '' },
+    { k: 'ph', h: L('colPhoto'), nw: 1, html: r => r.photos.length ? r.photos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">📷${i + 1}</a>`).join(' ') : r.photoWarn ? `<span class="warn" title="${L('photosWaitShort')}">⚠</span>` : '', s: r => r.photos.length, csv: r => r.photos.join(' ') },
   ];
   const chips = Object.entries(TYPES).map(([k, v]) => `<label><input type="checkbox" data-ty="${k}"${S.logTypes.has(k) ? ' checked' : ''}><i style="background:${v.color}"></i>${v.label}</label>`).join('');
-  $('view').innerHTML = `<div class="bar"><h2>Журнал за ${periodText()} · ${rows.length} записей</h2>` +
-    `<input class="search" id="logQ" style="width:220px;margin:0;display:block" placeholder="Поиск: город, водитель…" value="${esc(S.logQuery)}">${csvBtn('log')}</div>` +
+  $('view').innerHTML = `<div class="bar"><h2>${L('logFor', { p: periodText(), n: rows.length })}</h2>` +
+    `<input class="search" id="logQ" style="width:220px;margin:0;display:block" placeholder="${L('logSearch')}" value="${esc(S.logQuery)}">${csvBtn('log')}</div>` +
     `<div class="bar"><div class="chips" id="logTypes">${chips}</div></div>` +
-    table('log', cols, rows, { name: 'Журнал', sort: { k: 't', asc: false } });
+    table('log', cols, rows, { name: L('tblLog'), sort: { k: 't', asc: false } });
   const inp = $('logQ'); if (inp && document.activeElement !== inp && S._logFocus) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
 }
 
@@ -587,6 +585,8 @@ function bind() {
   };
   $('dFrom').onchange = custom; $('dTo').onchange = custom;
   $('refresh').onclick = () => load(true);
+  $('lang').value = DLANG;
+  $('lang').onchange = e => { DLANG = e.target.value; try { localStorage.setItem('dispatcher-lang', DLANG); } catch {} applyStatic(); if (S.demo) { demoData = null; load(true); } else if (S.updated) render(); };
   $('carSearch').oninput = renderCars;
   $('alerts').addEventListener('click', e => {
     const b = e.target.closest('button.al'); if (b) return selectCar(b.dataset.p);
@@ -644,6 +644,7 @@ function start(key, demo) {
 }
 
 (function init() {
+  applyStatic();
   try { const p = JSON.parse(localStorage.getItem('dispatcher-prefs') || '{}'); if (p.sel) S.sel = p.sel; if (p.tab) S.tab = p.tab; if (p.gran) S.gran = p.gran; if (p.preset && p.preset !== 'custom') S.preset = p.preset; if (p.quietH != null) S.quietH = +p.quietH; } catch {}
   setPreset(S.preset);
   const u = new URL(location.href), k = u.searchParams.get('key');
