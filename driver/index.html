@@ -70,9 +70,9 @@ h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: v
   display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; }
 .log .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #fff; }
 .log .ic svg { width: 20px; height: 20px; }
-.log .m { min-width: 0; }
+.log .m { min-width: 0; overflow: hidden; }
 .log .m b { display: block; font-size: 15px; }
-.log .m span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.log .m > span { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .log .r { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
 .log .r small { display: block; color: var(--muted); font-size: 11px; }
 .log .m b i { font-style: normal; font-size: 13px; }
@@ -336,6 +336,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
       <button class="btn sec" type="button" id="csvBtn" data-i18n="csv">Экспорт CSV</button>
       <button class="btn" value="close" data-i18n="close">Закрыть</button>
     </div>
+    <div class="row"><a class="btn sec" href="help.html" style="text-align:center;text-decoration:none" data-i18n="help">📖 Инструкция</a></div>
     <div class="row"><button class="btn danger" type="button" id="unbindBtn" data-i18n="unbind">Отвязать телефон</button></div>
   </form>
 </dialog>
