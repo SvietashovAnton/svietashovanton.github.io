@@ -151,7 +151,8 @@ function tollRate(cc, cost, date) {
   if (c.per_t) r *= wt;
   return { r, b: c.basis || 'toll', st: c.status };
 }
-const BASIS_KM = { toll: o => o.t, main: o => Math.max(o.m || 0, o.t || 0), all: o => o.k };
+// паромы и поезда (waytype «Ferry») платятся отдельно — из «всех км» их вычитаем
+const BASIS_KM = { toll: o => o.t, main: o => Math.max(o.m || 0, o.t || 0), all: o => Math.max(0, o.k - (o.f || 0)) };
 /** Дорожные сборы машины за [from, to): по парам соседних отметок с GPS, начатым в периоде. */
 function tollOf(g, from, to) {
   const c = g.car.cost || {}, pts = g.events.filter(e => e.lat != null && e.lon != null);
