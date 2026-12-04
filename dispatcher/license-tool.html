@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kabina — выпуск ключей лицензии</title>
+<link rel="icon" href="../driver/icon.svg">
+<style>
+:root { --bg: #0f172a; --surface: #1e293b; --line: #334155; --fg: #f1f5f9; --muted: #94a3b8; --acc: #f5a524; --ok: #22c55e; --bad: #ef4444; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 760px; padding: 20px 16px 40px; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 0 0 8px; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 14px 0; }
+.muted { color: var(--muted); font-size: 13px; }
+label { display: block; margin: 10px 0 4px; font-size: 13px; color: var(--muted); }
+input, textarea { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+textarea { font: 12px/1.4 ui-monospace, monospace; min-height: 70px; }
+button { margin-top: 12px; padding: 9px 14px; border-radius: 9px; border: 0; background: var(--acc); color: #111; font-weight: 600; font-size: 15px; font-family: inherit; cursor: pointer; }
+button.sec { background: none; color: var(--fg); border: 1px solid var(--line); }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ok { color: var(--ok); } .bad { color: var(--bad); }
+.warn { border-left: 3px solid var(--acc); padding: 6px 10px; background: rgb(245 165 36 / .08); border-radius: 6px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Kabina — ключи лицензии</h1>
+<div class="muted">Служебная страница владельца Kabina. Всё считается в вашем браузере, на сервер ничего не отправляется.</div>
+
+<section>
+  <h2>1. Ключи подписи (один раз)</h2>
+  <div class="warn">Закрытый ключ сохраняется файлом на ваш компьютер. Храните его как пароль: кто им владеет, может выпускать лицензии. Если он пропадёт — создадим новую пару, а клиентам выпустим ключи заново.</div>
+  <button id="genBtn">Создать пару ключей</button>
+  <label for="pubOut">Открытый ключ — его нужно встроить в Kabina Dispo (передайте его разработчику, он не секретный)</label>
+  <textarea id="pubOut" readonly placeholder="Появится после создания пары"></textarea>
+</section>
+
+<section>
+  <h2>2. Выпустить ключ клиенту</h2>
+  <label for="privFile">Файл закрытого ключа (kabina-license-private.json)</label>
+  <input type="file" id="privFile" accept=".json,application/json">
+  <label for="company">Компания</label>
+  <input id="company" placeholder="Например: Trans-Logistik Sp. z o.o.">
+  <label for="sid">ID таблицы клиента (клиент видит его в меню «🚚 Водители» → «Ключ лицензии»)</label>
+  <input id="sid" placeholder="1AbC…">
+  <div class="row">
+    <div><label for="cars">Машин</label><input id="cars" type="number" min="1" value="5"></div>
+    <div><label for="until">Действует по (включительно)</label><input id="until" type="date"></div>
+  </div>
+  <button id="signBtn">Выпустить ключ</button>
+  <label for="keyOut">Ключ лицензии — отправьте клиенту</label>
+  <textarea id="keyOut" readonly></textarea>
+  <div class="muted" id="signMsg"></div>
+</section>
+
+<section>
+  <h2>3. Проверить ключ</h2>
+  <label for="chkKey">Ключ лицензии</label>
+  <textarea id="chkKey"></textarea>
+  <label for="chkPub">Открытый ключ (если пусто — берётся встроенный в Kabina Dispo)</label>
+  <textarea id="chkPub"></textarea>
+  <button class="sec" id="chkBtn">Проверить</button>
+  <div id="chkOut" style="margin-top:10px"></div>
+</section>
+
+<script src="license.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ALG = { name: 'ECDSA', namedCurve: 'P-256' };
+{ const d = new Date(); d.setFullYear(d.getFullYear() + 1); $('until').value = d.toISOString().slice(0, 10); }
+
+$('genBtn').onclick = async () => {
+  if ($('pubOut').value && !confirm('Пара уже создана на этой странице. Создать новую? Старые выпущенные ключи перестанут подходить после замены открытого ключа.')) return;
+  const kp = await crypto.subtle.generateKey(ALG, true, ['sign', 'verify']);
+  const priv = await crypto.subtle.exportKey('jwk', kp.privateKey), pub = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(priv, null, 1)], { type: 'application/json' }));
+  a.download = 'kabina-license-private.json'; a.click();
+  $('pubOut').value = JSON.stringify({ kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y });
+};
+
+$('signBtn').onclick = async () => {
+  const msg = $('signMsg'); msg.className = 'muted'; $('keyOut').value = '';
+  try {
+    const f = $('privFile').files[0]; if (!f) throw new Error('Выберите файл закрытого ключа');
+    const jwk = JSON.parse(await f.text());
+    const key = await crypto.subtle.importKey('jwk', jwk, ALG, false, ['sign']);
+    const c = $('company').value.trim(), s = $('sid').value.trim(), n = Math.round(+$('cars').value), e = $('until').value;
+    if (!c || !/^[\w-]{20,}$/.test(s) || !(n >= 1) || !e) throw new Error('Заполните компанию, ID таблицы, число машин и дату');
+    const head = b64uEncode(new TextEncoder().encode(JSON.stringify({ c, s, n, e, i: new Date().toISOString().slice(0, 10) })));
+    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(head));
+    $('keyOut').value = head + '.' + b64uEncode(sig);
+    msg.innerHTML = `<span class="ok">Готово:</span> ${esc(c)}, ${n} машин, по ${esc(e)}. Клиент вставляет ключ в таблице: меню «🚚 Водители» → «Ключ лицензии».`;
+  } catch (err) { msg.className = 'bad'; msg.textContent = err.message || String(err); }
+};
+
+$('chkBtn').onclick = async () => {
+  const out = $('chkOut'), p = parseLicense($('chkKey').value);
+  if (!p) { out.innerHTML = '<span class="bad">Это не ключ Kabina.</span>'; return; }
+  let pub = LIC_PUBKEY;
+  try { if ($('chkPub').value.trim()) pub = JSON.parse($('chkPub').value); } catch { out.innerHTML = '<span class="bad">Открытый ключ не читается.</span>'; return; }
+  const ok = pub ? await verifyLicenseSig(p, pub) : null;
+  const d = p.payload;
+  out.innerHTML = (ok === null ? '<span class="bad">Открытый ключ не задан — подпись не проверена.</span>' : ok ? '<span class="ok">Подпись верна.</span>' : '<span class="bad">Подпись НЕ подходит к этому открытому ключу.</span>') +
+    `<br>Компания: ${esc(d.c)}<br>ID таблицы: ${esc(d.s)}<br>Машин: ${esc(d.n)}<br>Действует по: ${esc(d.e)}<br>Выпущен: ${esc(d.i || '—')}`;
+};
+</script>
+</body>
+</html>
