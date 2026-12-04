@@ -11,7 +11,8 @@
 <title>Смена водителя</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root {
   --bg: #0f172a; --surface: #1e293b; --surface-2: #273449; --line: #334155;
@@ -282,6 +283,7 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
     <button class="iconbtn" id="rulesBack" aria-label="Назад" data-i18n-aria="back"><svg><use href="#i-back"/></svg></button>
     <h1 data-i18n="rules">Режим труда и отдыха</h1>
   </div>
+  <p class="small" data-i18n="rtoNote">Подсказки о режиме труда и отдыха — справочные. Они не заменяют тахограф и не являются юридической консультацией: решающими остаются данные тахографа и действующие правила.</p>
   <div id="rulesBody"></div>
 </div>
 
@@ -337,8 +339,22 @@ input.big { font-size: 30px; font-weight: 700; letter-spacing: .02em; font-varia
       <button class="btn sec" type="button" id="csvBtn" data-i18n="csv">Экспорт CSV</button>
       <button class="btn" value="close" data-i18n="close">Закрыть</button>
     </div>
-    <div class="row"><a class="btn sec" href="help.html" style="text-align:center;text-decoration:none" data-i18n="help">📖 Инструкция</a></div>
+    <div class="row"><a class="btn sec" href="help.html" style="text-align:center;text-decoration:none" data-i18n="help">📖 Инструкция</a>
+      <a class="btn sec" href="../legal/privacy.html" style="text-align:center;text-decoration:none" data-i18n="privacy">Конфиденциальность</a></div>
+    <div class="small"><a href="../legal/terms.html" style="color:inherit" data-i18n="terms">Условия использования</a> · <a href="setup.html" style="color:inherit" data-i18n="ownerSetup">Установка для владельца</a></div>
     <div class="row"><button class="btn danger" type="button" id="unbindBtn" data-i18n="unbind">Отвязать телефон</button></div>
+  </form>
+</dialog>
+
+<!-- Какие данные передаются (один раз после подключения) -->
+<dialog id="geoDlg">
+  <form class="sheet" method="dialog">
+    <h3 data-i18n="geoTitle">Какие данные передаются</h3>
+    <p data-i18n="geoText">При каждом нажатии кнопки (смена, загрузка, разгрузка, заправка) в Google Таблицу вашей транспортной компании передаются: время, одометр, GPS-координаты телефона и фото, если вы их добавили. В остальное время приложение местоположение не отслеживает. Эти данные видит ваш работодатель.</p>
+    <div class="row">
+      <a class="btn sec" href="../legal/privacy.html" style="text-align:center;text-decoration:none" data-i18n="privacy">Конфиденциальность</a>
+      <button class="btn" value="ok" data-i18n="geoOk">Понятно</button>
+    </div>
   </form>
 </dialog>
 

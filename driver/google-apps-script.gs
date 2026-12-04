@@ -1,14 +1,17 @@
 /**
  * Облачная база для приложения «Смена водителя» — Google Таблица.
  *
+ * Подробная инструкция для владельца: https://svietashovanton.github.io/driver/setup.html
+ * После установки выполните меню «🚚 Водители» → «Мастер установки» — он проверит всё и подскажет, что исправить.
+ *
  * УСТАНОВКА (один раз, ~5 минут):
  * 1. Создайте новую Google Таблицу → Расширения → Apps Script.
  * 2. Удалите всё в редакторе, вставьте этот файл, нажмите «Сохранить».
  * 3. Обновите вкладку с таблицей — появится меню «🚚 Водители» → «Подготовить таблицу».
  * 4. В Apps Script: Развертывание → Новое развертывание → тип «Веб-приложение»,
  *    «Выполнять от имени»: Я, «У кого есть доступ»: Все → Развернуть → разрешить доступ.
- *    Скопируйте URL вида https://script.google.com/macros/s/…/exec и вставьте его
- *    в файл driver/config.js (поле api).
+ *    Скопируйте URL вида https://script.google.com/macros/s/…/exec — «Мастер установки» попросит его один раз
+ *    и сам добавит в ссылки водителей и диспетчера (config.js менять не нужно).
  *
  * ДОБАВЛЕНИЕ АВТОМОБИЛЯ:
  * - Лист «Автомобили»: впишите госномер и водителя в новую строку.
@@ -36,7 +39,12 @@
  * - После обновления этого файла: Развернуть → Управление развертываниями → ✏️ → Новая версия.
  */
 
+const SCRIPT_VERSION = 21;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
 const APP_URL = 'https://svietashovanton.github.io/driver/';
+const SETUP_URL = 'https://svietashovanton.github.io/driver/setup.html';
+const CODE_URL = 'https://raw.githubusercontent.com/SvietashovAnton/svietashovanton.github.io/master/driver/google-apps-script.gs';
+const ERRORS = 'Ошибки';
+const ERR_HEAD = ['Время', 'Действие', 'Ошибка', 'Версия скрипта'];
 const ADMIN_URL = 'https://svietashovanton.github.io/dispatcher/';
 
 const CARS = 'Автомобили';
@@ -87,10 +95,26 @@ function doPost(e) {
     }
     return out({ ok: false, error: 'bad_action' });
   } catch (err) {
-    return out({ ok: false, error: 'server', message: String(err) });
+    logError_(req && req.action, err);
+    return out({ ok: false, error: err.code || 'server', message: String(err.message || err) });
   } finally {
     if (lock) lock.releaseLock();
   }
+}
+
+/** Лист «Ошибки»: время, действие, текст ошибки (без персональных данных) — для поддержки. Хранит последние ~1000 строк. */
+function logError_(action, err) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sh = ss.getSheetByName(ERRORS);
+    if (!sh) {
+      sh = ss.insertSheet(ERRORS);
+      sh.getRange(1, 1, 1, ERR_HEAD.length).setValues([ERR_HEAD]).setFontWeight('bold').setBackground('#fde2e2');
+      sh.setFrozenRows(1);
+    }
+    sh.appendRow([new Date(), String(action || ''), String(err && err.message || err).slice(0, 500), SCRIPT_VERSION]);
+    if (sh.getLastRow() > 1200) sh.deleteRows(2, 200);
+  } catch (e) { /* журнал ошибок не должен мешать основной работе */ }
 }
 
 function doGet() {
@@ -98,6 +122,7 @@ function doGet() {
 }
 
 function out(o) {
+  o.v = SCRIPT_VERSION;
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -136,7 +161,7 @@ function saveEvents_(car, events) {
   // фото не должны мешать записи события: при ошибке Диска строка сохраняется, фото ждут на телефоне
   const tryPhotos = ev => {
     if (!PHOTO_TYPES[ev.type] || !(ev.photos || []).length) return [];
-    try { return savePhotos_(car, ev); } catch (err) { photoErr[ev.id] = String(err).slice(0, 300); return null; }
+    try { return savePhotos_(car, ev); } catch (err) { photoErr[ev.id] = String(err).slice(0, 300); logError_('photos', err); return null; }
   };
   events.forEach(ev => {
     if (!ev || !ev.id || !LABELS[ev.type]) return;
@@ -358,7 +383,7 @@ function rebuildMenu() {
 /* ===================== API для диспетчера =====================
    Только чтение. Доступ по ключу из свойств скрипта (меню «Ссылка для диспетчера»). */
 function admin_(req) {
-  const key = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
+  const key = adminKey_(false);
   if (!key || String(req.key || '') !== key) return { ok: false, error: 'bad_key', message: 'Неверный ключ диспетчера' };
   if (req.action === 'fleet') return { ok: true, cars: fleet_(), tz: Session.getScriptTimeZone() };
   if (req.action === 'log') {
@@ -417,11 +442,23 @@ function adminLog_(from, to, plate) {
   return res;
 }
 
-function dispatcherMenu() {
-  const props = PropertiesService.getScriptProperties();
+/** Ключ диспетчера этой таблицы. Ключ, скопированный вместе с таблицей-шаблоном, не используется. */
+function adminKey_(create) {
+  const props = PropertiesService.getScriptProperties(), ssId = SpreadsheetApp.getActiveSpreadsheet().getId();
   let key = props.getProperty('ADMIN_KEY');
-  if (!key) { key = Utilities.getUuid().replace(/-/g, '').slice(0, 20); props.setProperty('ADMIN_KEY', key); }
-  showLink_('Ссылка для диспетчера', ADMIN_URL + '?key=' + key,
+  const own = props.getProperty('ADMIN_KEY_FOR');
+  if (key && own && own !== ssId) key = null;                                  // ключ от другой таблицы (шаблона)
+  if (key && !own) props.setProperty('ADMIN_KEY_FOR', ssId);                   // ключ из прошлой версии — закрепляем за таблицей
+  if (!key && create) {
+    key = Utilities.getUuid().replace(/-/g, '').slice(0, 20);
+    props.setProperties({ ADMIN_KEY: key, ADMIN_KEY_FOR: ssId });
+  }
+  return key;
+}
+
+function dispatcherMenu() {
+  const key = adminKey_(true);
+  showLink_('Ссылка для диспетчера', dispatcherLink_(key),
     'Откройте её на компьютере или телефоне диспетчера. Ссылка даёт просмотр всех машин — не пересылайте её водителям.');
 }
 
@@ -444,6 +481,7 @@ function showLink_(title, url, note) {
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('🚚 Водители')
+    .addItem('Мастер установки (проверить всё)', 'setupWizard')
     .addItem('Подготовить таблицу', 'setupMenu')
     .addItem('Создать коды и ссылки', 'generateCodes')
     .addItem('Отчёт по машине', 'reportMenu')
@@ -454,6 +492,8 @@ function onOpen() {
     .addItem('Архивировать старые записи сейчас', 'archiveMenu')
     .addItem('Включить автоархив (1-го числа каждого месяца)', 'archiveTriggerMenu')
     .addItem('Пересчитать состояние машин', 'rebuildMenu')
+    .addSeparator()
+    .addItem('Обновить скрипт (версия ' + SCRIPT_VERSION + ')', 'updateMenu')
     .addToUi();
 }
 
@@ -468,8 +508,18 @@ function setup_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   [[CARS, CAR_HEAD], [LOG, LOG_HEAD]].forEach(([name, head]) => {
     let sh = ss.getSheetByName(name);
+    const cur = sh ? sh.getRange(1, 1, 1, head.length).getValues()[0].map(String) : null;
+    // колонки переставили или удалили: не пишем, иначе данные попадут не в те колонки
+    if (cur) {
+      const moved = cur.findIndex((h, i) => h && h !== head[i] && head.indexOf(h) >= 0);
+      if (moved >= 0) {
+        const e = new Error('Лист «' + name + '» изменён: колонка «' + cur[moved] + '» стоит не на своём месте. ' +
+          'Верните порядок колонок (Правка → Отменить или Файл → История версий) и выполните «🚚 Водители» → «Мастер установки».');
+        e.code = 'bad_structure'; throw e;
+      }
+    }
     // таблица от прошлой версии: обновить заголовок (новые/переименованные колонки)
-    if (sh && sh.getRange(1, 1, 1, head.length).getValues()[0].join('|') !== head.join('|')) {
+    if (cur && cur.join('|') !== head.join('|')) {
       sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e8eef9');
       if (name === CARS) sh.hideColumns(C.meta);
     }
@@ -478,6 +528,7 @@ function setup_() {
       sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e8eef9');
       sh.setFrozenRows(1);
       if (name === CARS) sh.hideColumns(C.meta);
+      protect_(sh, name);
     }
     // лишние пустые колонки журнала занимают место в лимите 10 млн ячеек — убираем
     if (name === LOG && sh.getMaxColumns() > head.length && sh.getLastColumn() <= head.length) {
@@ -486,6 +537,37 @@ function setup_() {
   });
   if (!ss.getSheetByName(REPORT)) report_();
 }
+
+/** Защита от случайной правки (только предупреждение — владелец и скрипт пишут как обычно).
+ *  «Журнал» целиком; в «Автомобилях» — код, ссылка и служебные колонки (госномер, водитель и «Активен» правятся свободно). */
+function protect_(sh, name) {
+  try {
+    if (sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).length || sh.getProtections(SpreadsheetApp.ProtectionType.RANGE).length) return;
+    if (name === LOG) {
+      sh.protect().setDescription('Журнал заполняется приложением водителя — не редактируйте вручную').setWarningOnly(true);
+    } else if (name === CARS) {
+      sh.getRange(1, 1, 1, CAR_HEAD.length).protect().setDescription('Заголовки — не переименовывайте и не переставляйте').setWarningOnly(true);
+      sh.getRange(2, C.code, sh.getMaxRows() - 1, 1).protect().setDescription('Код создаётся меню «Создать коды и ссылки»').setWarningOnly(true);
+      sh.getRange(2, C.link, sh.getMaxRows() - 1, C.meta - C.link + 1).protect()
+        .setDescription('Ссылка и состояние машины заполняются автоматически').setWarningOnly(true);
+    }
+  } catch (e) { logError_('protect', e); }
+}
+
+/* ===================== Адрес веб-приложения ===================== */
+
+/** ID веб-приложения (из https://script.google.com/macros/s/ID/exec): сохранённый мастером или из развёртывания. */
+function webAppId_() {
+  // свойства копируются вместе с таблицей-шаблоном — берём адрес, только если его сохранили для этой таблицы
+  const props = PropertiesService.getScriptProperties();
+  const saved = props.getProperty('WEBAPP_FOR') === SpreadsheetApp.getActiveSpreadsheet().getId() ? props.getProperty('WEBAPP_URL') || '' : '';
+  let m = saved.match(/\/s\/([\w-]+)\/exec/);
+  if (m) return m[1];
+  try { m = String(ScriptApp.getService().getUrl() || '').match(/\/s\/([\w-]+)\/exec/); } catch (e) { m = null; }
+  return m ? m[1] : '';
+}
+function driverLink_(code) { const id = webAppId_(); return APP_URL + '?code=' + code + (id ? '&s=' + id : ''); }
+function dispatcherLink_(key) { const id = webAppId_(); return ADMIN_URL + '?key=' + key + (id ? '&s=' + id : ''); }
 
 /* ===================== Отчёт по машине =====================
    Один лист вместо листа на каждую машину: выбрать госномер (и период) — ниже строки этой машины
@@ -647,19 +729,23 @@ function generateCodes() {
   if (n < 1) return SpreadsheetApp.getUi().alert('Впишите госномер и водителя в лист «Автомобили».');
   const v = sh.getRange(2, 1, n, CAR_HEAD.length).getValues();
   const used = new Set(v.map(r => String(r[C.code - 1]).toUpperCase()).filter(String));
-  let made = 0;
+  let made = 0, fixed = 0;
   v.forEach((r, i) => {
-    if (!String(r[C.plate - 1]).trim() || String(r[C.code - 1]).trim()) return;
+    const old = String(r[C.code - 1]).trim();
+    if (old && String(r[C.link - 1]) !== driverLink_(old)) { sh.getRange(i + 2, C.link).setValue(driverLink_(old)); fixed++; }   // ссылки старого вида
+    if (!String(r[C.plate - 1]).trim() || old) return;
     let code;
     do { code = randomCode_(); } while (used.has(code));
     used.add(code);
     const row = i + 2;
     sh.getRange(row, C.code).setValue(code);
     sh.getRange(row, C.active).insertCheckboxes().setValue(true);
-    sh.getRange(row, C.link).setValue(APP_URL + '?code=' + code);
+    sh.getRange(row, C.link).setValue(driverLink_(code));
     made++;
   });
-  SpreadsheetApp.getUi().alert(made ? 'Создано кодов: ' + made + '. Отправьте ссылки водителям.' : 'Новых автомобилей без кода нет.');
+  const noId = webAppId_() ? '' : '\n\n⚠ Адрес веб-приложения не задан — ссылки работают только с сервером по умолчанию. Выполните «Мастер установки».';
+  SpreadsheetApp.getUi().alert((made ? 'Создано кодов: ' + made + '. Отправьте ссылки водителям.' : 'Новых автомобилей без кода нет.') +
+    (fixed ? '\nОбновлено ссылок старого вида: ' + fixed + ' (старые ссылки тоже продолжают работать).' : '') + noId);
 }
 
 function randomCode_() {
@@ -677,4 +763,94 @@ function authorize() {
   const triggers = ScriptApp.getProjectTriggers().length;   // доступ к расписанию (автоархив)
   Logger.log('Google Диск: доступ есть (' + root + '). Геокодер: ' + city + '. Расписаний: ' + triggers +
     '. Теперь: Развернуть → Управление развертываниями → ✏️ → Новая версия.');
+}
+
+/* ===================== Мастер установки =====================
+   Проверяет всё, что нужно для работы, и показывает, что исправить. Можно запускать сколько угодно раз. */
+function setupWizard() {
+  const ui = SpreadsheetApp.getUi(), props = PropertiesService.getScriptProperties();
+  const rows = [];   // [ок?, что проверили, подсказка]
+  const add = (ok, what, hint) => rows.push([ok, what, hint || '']);
+
+  // 1. Листы и их структура
+  try {
+    setup_();
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    protect_(ss.getSheetByName(CARS), CARS); protect_(ss.getSheetByName(LOG), LOG);
+    add(true, 'Листы «Автомобили», «Журнал», «Отчёт по машине» на месте, колонки в правильном порядке, защита от случайной правки включена');
+  } catch (e) { add(false, 'Структура таблицы', String(e.message || e)); }
+
+  // 2. Доступ к Диску (фото) и Картам (населённый пункт)
+  try { DriveApp.getRootFolder().getName(); add(true, 'Доступ к Google Диску (фото)'); }
+  catch (e) { add(false, 'Доступ к Google Диску (фото)', 'Откройте Расширения → Apps Script, выберите функцию «authorize» → ▶ Выполнить → разрешите всё.'); }
+  try {
+    const st = Maps.newGeocoder().setLanguage('ru').reverseGeocode(52.2297, 21.0122).status;
+    add(st === 'OK', 'Доступ к Google Картам (населённый пункт по GPS)', st === 'OK' ? '' : 'Ответ геокодера: ' + st + '. Возможно, исчерпан суточный лимит — повторите завтра.');
+  } catch (e) { add(false, 'Доступ к Google Картам', 'Выполните функцию «authorize» в редакторе Apps Script. ' + e); }
+
+  // 3. Веб-приложение: адрес …/exec и доступ «Все»
+  let id = webAppId_();
+  if (!id) {
+    const r = ui.prompt('Адрес веб-приложения',
+      'Apps Script → Развернуть → Управление развертываниями → скопируйте «URL веб-приложения» (заканчивается на /exec) и вставьте сюда. ' +
+      'Если развёртывания ещё нет: Развернуть → Новое развертывание → тип «Веб-приложение», «Выполнять от имени»: Я, «У кого есть доступ»: Все.',
+      ui.ButtonSet.OK_CANCEL);
+    const m = r.getSelectedButton() === ui.Button.OK && r.getResponseText().trim().match(/\/s\/([\w-]+)\/exec/);
+    if (m) {
+      props.setProperties({ WEBAPP_URL: 'https://script.google.com/macros/s/' + m[1] + '/exec', WEBAPP_FOR: SpreadsheetApp.getActiveSpreadsheet().getId() });
+      id = m[1];
+    }
+  }
+  if (!id) add(false, 'Веб-приложение', 'Адрес …/exec не указан. Разверните скрипт как веб-приложение и запустите мастер ещё раз.');
+  else {
+    try {
+      const resp = UrlFetchApp.fetch('https://script.google.com/macros/s/' + id + '/exec', { muteHttpExceptions: true, followRedirects: true });
+      let j = null; try { j = JSON.parse(resp.getContentText()); } catch (e) {}
+      if (j && j.service === 'driver-shift') {
+        add(true, 'Веб-приложение отвечает (версия скрипта на сервере: ' + (j.v || 'старая') + ')',
+          (j.v || 0) < SCRIPT_VERSION ? 'Развёрнута старая версия: Развернуть → Управление развертываниями → ✏️ → Версия «Новая версия» → Развернуть.' : '');
+        if ((j.v || 0) < SCRIPT_VERSION) rows[rows.length - 1][0] = false;
+      } else add(false, 'Веб-приложение не отвечает как нужно', 'Проверьте в настройках развёртывания: «Выполнять от имени» — Я, «У кого есть доступ» — Все. Если адрес неверный, удалите его: Настройки проекта → Свойства скрипта → WEBAPP_URL.');
+    } catch (e) { add(false, 'Проверка веб-приложения', String(e)); }
+  }
+
+  // 4. Машины и ссылки
+  const sh = sheet_(CARS), n = Math.max(0, sh.getLastRow() - 1);
+  const v = n ? sh.getRange(2, 1, n, CAR_HEAD.length).getValues().filter(r => String(r[C.plate - 1]).trim()) : [];
+  const noCode = v.filter(r => !String(r[C.code - 1]).trim()).length;
+  const oldLink = id ? v.filter(r => String(r[C.code - 1]).trim() && String(r[C.link - 1]) !== driverLink_(String(r[C.code - 1]).trim())).length : 0;
+  if (!v.length) add(false, 'Автомобили', 'Впишите госномер и водителя в лист «Автомобили», затем «Создать коды и ссылки».');
+  else add(!noCode && !oldLink, 'Автомобилей: ' + v.length,
+    (noCode ? 'Без кода: ' + noCode + '. ' : '') + (oldLink ? 'Ссылок старого вида: ' + oldLink + '. ' : '') +
+    (noCode || oldLink ? 'Выполните «Создать коды и ссылки».' : ''));
+
+  // 5. Диспетчер и автоархив
+  const key = adminKey_(false);
+  add(!!key, 'Ссылка для диспетчера', key ? '' : 'Выполните «Ссылка для диспетчера».');
+  const arch = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'archiveOld');
+  add(arch, 'Автоархив (1-го числа каждого месяца)', arch ? '' : 'Рекомендуем: «Включить автоархив» — основная таблица останется быстрой.');
+
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const bad = rows.filter(r => !r[0]).length;
+  const html = '<div style="font:14px Arial,sans-serif;line-height:1.45">' +
+    '<p><b>' + (bad ? 'Нужно исправить: ' + bad : 'Всё готово — можно отправлять ссылки водителям.') + '</b> Версия скрипта: ' + SCRIPT_VERSION + '.</p>' +
+    rows.map(r => '<p style="margin:6px 0">' + (r[0] ? '✅ ' : '⚠️ ') + esc(r[1]) +
+      (r[2] ? '<br><span style="color:#555">' + esc(r[2]) + '</span>' : '') + '</p>').join('') +
+    (key && id ? '<p style="margin-top:12px">Ссылка диспетчера: <input style="width:100%;font:12px monospace" readonly onclick="this.select()" value="' +
+      esc(dispatcherLink_(key)) + '"></p>' : '') +
+    '<p style="margin-top:12px"><a href="' + SETUP_URL + '" target="_blank">Подробная инструкция</a></p></div>';
+  ui.showModalDialog(HtmlService.createHtmlOutput(html).setWidth(600).setHeight(520), 'Мастер установки «Смена»');
+}
+
+/** Как обновить скрипт: 3 шага. Адрес веб-приложения не меняется, водителям ничего делать не нужно. */
+function updateMenu() {
+  const html = '<div style="font:14px Arial,sans-serif;line-height:1.5">' +
+    '<p>Установлена версия скрипта <b>' + SCRIPT_VERSION + '</b>. Чтобы обновить:</p><ol>' +
+    '<li>Откройте <a href="' + CODE_URL + '" target="_blank">новый код</a>, выделите всё (Ctrl+A) и скопируйте.</li>' +
+    '<li>Расширения → Apps Script: выделите весь старый код, вставьте новый, нажмите 💾 «Сохранить».</li>' +
+    '<li>Развернуть → Управление развертываниями → ✏️ → Версия: «Новая версия» → Развернуть.</li></ol>' +
+    '<p>Адрес веб-приложения не меняется — водителям и диспетчеру ничего делать не нужно. ' +
+    'После обновления обновите вкладку с таблицей и запустите «Мастер установки».</p>' +
+    '<p><a href="' + SETUP_URL + '#update" target="_blank">Инструкция с картинками</a></p></div>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(560).setHeight(330), 'Обновление скрипта');
 }
