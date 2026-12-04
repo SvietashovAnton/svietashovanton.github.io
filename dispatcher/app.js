@@ -953,13 +953,22 @@ function stopWin(s) {
   return f ? L('tdFrom', { t: dt(f) }) : u ? L('tdUntil', { t: dt(u) }) : '';
 }
 const taskStTag = x => `<span class="tag st-${x.st}">${L('tSt_' + x.st)}</span>`;
+const CROSS = { ferry: '⛴', train: '🚆', tunnel: '🚇', bridge: '🌉' };
+const hasGeo = s => s.la !== '' && s.la != null && s.lo !== '' && s.lo != null;
+const stopAddr = s => [[s.c, s.z].filter(Boolean).join(' '), s.a].filter(Boolean).join(', ');
+const geoUrl = s => `https://maps.google.com/?q=${s.la},${s.lo}`;
+const crossLine = (x, price) => `${CROSS[x.k]} ${L('cross_' + x.k)}${x.n ? ': ' + x.n : ''}${x.t ? ' (' + dt(new Date(x.t)) + ')' : ''}` +
+  (price && x.p !== '' && x.p != null ? ' — ' + money(x.p, x.cur || 'EUR') : '');
 function taskRoute(x, html) {
-  return x.s.map(s => {
+  const st = x.s.map(s => {
     const w = stopWin(s), lbl = TYPES[s.t].label;
-    if (!html) return `${lbl}: ${s.a}${w ? ' (' + w + ')' : ''}${s.ev ? ' ✓ ' + dt(new Date(s.et)) : ''}`;
-    return `<div class="tstop${s.ev ? ' done' : ''}"><span class="ev"><i style="background:${TYPES[s.t].color}"></i>${lbl}</span> ${esc(s.a)}` +
+    if (!html) return `${lbl}: ${stopAddr(s)}${hasGeo(s) ? ' [' + s.la + ', ' + s.lo + ']' : ''}${w ? ' (' + w + ')' : ''}${s.ev ? ' ✓ ' + dt(new Date(s.et)) : ''}`;
+    return `<div class="tstop${s.ev ? ' done' : ''}"><span class="ev"><i style="background:${TYPES[s.t].color}"></i>${lbl}</span> ${esc(stopAddr(s))}` +
+      (hasGeo(s) ? ` <a href="${geoUrl(s)}" target="_blank" rel="noopener" title="${s.la}, ${s.lo}">📍</a>` : '') +
       (w ? ` <small class="inl">${w}</small>` : '') + (s.ev ? ` <span class="ok" title="${esc(L('tdMarked'))}">✓ ${dt(new Date(s.et))}</span>` : '') + '</div>';
-  }).join(html ? '' : '\n');
+  });
+  const xs = (x.x || []).map(c => html ? `<div class="tstop muted">${esc(crossLine(c, true))}</div>` : crossLine(c, true));
+  return [...st, ...xs].join(html ? '' : '\n');
 }
 function viewTasks(gs) {
   const plates = new Set(gs.map(g => g.car.plate)), old = !S.demo && (S.scriptV || 0) < TASK_V;
@@ -989,21 +998,50 @@ function stopRow(s, i) {
   const opt = k => `<option value="${k}"${s.t === k ? ' selected' : ''}>${TYPES[k].label}</option>`;
   return `<div class="stoprow" data-i="${i}"><span class="ev"><i style="background:${TYPES[s.t].color}"></i></span>` +
     `<select data-k="t">${opt('load')}${opt('unload')}</select>` +
+    `<input data-k="c" class="cc" maxlength="2" placeholder="${esc(L('tdCountryPh'))}" title="${esc(L('tdCountry'))}" value="${esc(s.c || '')}">` +
+    `<input data-k="z" class="zip" maxlength="12" placeholder="${esc(L('tdZipPh'))}" title="${esc(L('tdZip'))}" value="${esc(s.z || '')}">` +
     `<input data-k="a" maxlength="300" placeholder="${esc(L('tdAddrPh'))}" value="${esc(s.a)}">` +
-    `<label>${L('tdWinFrom')} <input type="datetime-local" data-k="f" value="${toLocalInput(s.f)}"></label>` +
-    `<label>${L('tdWinTo')} <input type="datetime-local" data-k="u" value="${toLocalInput(s.u)}"></label>` +
-    (s.ev ? `<span class="ok" title="${esc(L('tdMarked'))}">✓</span>` : `<button type="button" class="x" data-del="${i}" title="${esc(L('tdDelStop'))}">×</button>`) + '</div>';
+    (s.ev ? `<span class="ok" title="${esc(L('tdMarked'))}">✓</span>` : `<button type="button" class="x" data-del="${i}" title="${esc(L('tdDelStop'))}">×</button>`) +
+    `<span></span><input data-k="g" class="geo" placeholder="${esc(L('tdGeoPh'))}" title="${esc(L('tdGeo'))}" value="${hasGeo(s) ? s.la + ', ' + s.lo : ''}">` +
+    `<div class="win"><label>${L('tdWinFrom')} <input type="datetime-local" data-k="f" value="${toLocalInput(s.f)}"></label>` +
+    `<label>${L('tdWinTo')} <input type="datetime-local" data-k="u" value="${toLocalInput(s.u)}"></label></div></div>`;
+}
+// координаты: «52.52, 13.40», «52.52 13.40» или ссылка Google Maps (…@52.52,13.40… / ?q=52.52,13.40)
+function parseGeo(v) {
+  v = String(v || '').trim(); if (!v) return { la: '', lo: '' };
+  const m = v.match(/(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (!m) return null;
+  const la = +m[1], lo = +m[2];
+  return Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? { la, lo } : null;
 }
 function readStops() {
+  let bad = 0;
   document.querySelectorAll('#tdStops .stoprow').forEach(r => {
     const s = TD.stops[+r.dataset.i]; r.querySelectorAll('[data-k]').forEach(el => { s[el.dataset.k] = el.value; });
     s.f = s.f ? new Date(s.f).toISOString() : ''; s.u = s.u ? new Date(s.u).toISOString() : '';
+    s.c = (s.c || '').trim().toUpperCase(); s.z = (s.z || '').trim();
+    const g = parseGeo(s.g); if (g) { s.la = g.la; s.lo = g.lo; } else bad++;
   });
+  document.querySelectorAll('#tdCross .crossrow').forEach(r => {
+    const x = TD.cross[+r.dataset.i]; r.querySelectorAll('[data-k]').forEach(el => { x[el.dataset.k] = el.value; });
+    x.t = x.t ? new Date(x.t).toISOString() : ''; x.cur = (x.cur || '').trim().toUpperCase();
+  });
+  return bad;
 }
-function drawStops() { $('tdStops').innerHTML = TD.stops.map(stopRow).join(''); }
+function crossRow(x, i) {
+  const opt = k => `<option value="${k}"${x.k === k ? ' selected' : ''}>${CROSS[k]} ${L('cross_' + k)}</option>`;
+  return `<div class="crossrow" data-i="${i}"><select data-k="k">${Object.keys(CROSS).map(opt).join('')}</select>` +
+    `<input data-k="n" maxlength="120" placeholder="${esc(L('tdCrossPh'))}" value="${esc(x.n || '')}">` +
+    `<input type="datetime-local" data-k="t" title="${esc(L('tdCrossTime'))}" value="${toLocalInput(x.t)}">` +
+    `<input type="number" data-k="p" min="0" step="0.01" placeholder="${esc(L('tdCrossPrice'))}" value="${x.p ?? ''}">` +
+    `<input data-k="cur" class="cc" maxlength="3" placeholder="EUR" value="${esc(x.cur || '')}">` +
+    `<button type="button" class="x" data-xdel="${i}" title="${esc(L('tdDelStop'))}">×</button></div>`;
+}
+function drawStops() { $('tdStops').innerHTML = TD.stops.map(stopRow).join(''); $('tdCross').innerHTML = TD.cross.map(crossRow).join(''); }
 function openTaskDlg(plate, x) {
   const cars = S.cars.filter(c => c.active !== false && !c.ghost);
-  TD = { id: x ? x.id : '', stops: x ? x.s.map(s => ({ ...s })) : [{ t: 'load', a: '', f: '', u: '' }, { t: 'unload', a: '', f: '', u: '' }] };
+  TD = { id: x ? x.id : '', stops: x ? x.s.map(s => ({ ...s })) : [{ t: 'load', a: '', f: '', u: '' }, { t: 'unload', a: '', f: '', u: '' }],
+    cross: x ? (x.x || []).map(c => ({ ...c })) : [] };
   $('tdTitle').textContent = x ? L('tdEditTitle', { n: x.no || '' }) : L('tdNewTitle');
   $('tdCar').innerHTML = cars.map(c => `<option value="${esc(c.plate)}">${esc(c.plate)}${c.driver ? ' · ' + esc(c.driver) : ''}</option>`).join('');
   $('tdCar').value = x ? x.p : plate || (cars[0] || {}).plate || '';
@@ -1022,7 +1060,8 @@ function driverLink(x) {
 }
 function shareText(x, withLink) {
   return [L('tdMsgHead', { n: x.no ? '№ ' + x.no : '', p: x.p }).replace(/\s+·/, ' ·').trim(),
-    ...x.s.map(s => `${s.t === 'load' ? '⬆' : '⬇'} ${taskRoute({ s: [s] }, false)}`),
+    ...x.s.flatMap(s => [`${s.t === 'load' ? '⬆' : '⬇'} ${taskRoute({ s: [s] }, false).replace(/ \[[^\]]*\]/, '')}`, ...(hasGeo(s) ? ['   📍 ' + geoUrl(s)] : [])]),
+    ...(x.x || []).map(c => crossLine(c, false)),
     ...(x.note ? ['📝 ' + x.note] : []),
     ...(withLink ? ['', L('tdMsgLink') + ' ' + driverLink(x)] : [])].join('\n');
 }
@@ -1038,7 +1077,7 @@ async function taskCall(op, data) {
   if (S.demo) {
     const now = new Date().toISOString(), old = (S.tasks || []).find(y => y.id === data.id);
     const x = op === 'save'
-      ? { ...(old || { id: 'T' + Math.random().toString(36).slice(2, 11).toUpperCase(), cr: now, by: 'Kabina Dispo', ack: '' }), p: data.plate, no: data.no, note: data.note,
+      ? { ...(old || { id: 'T' + Math.random().toString(36).slice(2, 11).toUpperCase(), cr: now, by: 'Kabina Dispo', ack: '' }), p: data.plate, no: data.no, note: data.note, x: data.cross,
           s: data.stops.map((s, i) => ({ ...s, ev: old && old.s[i] && old.s[i].t === s.t ? old.s[i].ev : '', et: old && old.s[i] && old.s[i].t === s.t ? old.s[i].et : '' })), st: 'new', ack: '', up: now }
       : { ...old, st: op === 'cancel' ? 'cancelled' : 'done', up: now };
     upsertTask(x); return x;
@@ -1047,13 +1086,15 @@ async function taskCall(op, data) {
   upsertTask(j.task); return j.task;
 }
 async function saveTaskDlg() {
-  readStops();
-  const stops = TD.stops.map(s => ({ t: s.t, a: s.a.trim(), f: s.f, u: s.u }));
+  if (readStops()) { $('tdErr').textContent = L('tdBadGeo'); return; }
+  const stops = TD.stops.map(s => ({ t: s.t, a: s.a.trim(), c: s.c, z: s.z, la: s.la ?? '', lo: s.lo ?? '', f: s.f, u: s.u }));
+  const cross = TD.cross.map(x => ({ k: x.k, n: (x.n || '').trim(), t: x.t, p: x.p === '' || x.p == null ? '' : +x.p, cur: x.cur }));
   if (!stops.length || stops.some(s => !s.a)) { $('tdErr').textContent = L('tdNeedAddr'); return; }
+  if (stops.some(s => s.c && !/^[A-Z]{2}$/.test(s.c))) { $('tdErr').textContent = L('tdBadCountry'); return; }
   if (stops.some(s => s.f && s.u && s.u < s.f)) { $('tdErr').textContent = L('tdBadWin'); return; }
   $('tdSave').disabled = true; $('tdErr').textContent = '';
   try {
-    const x = await taskCall('save', { id: TD.id, plate: $('tdCar').value, no: $('tdNo').value.trim(), note: $('tdNote').value.trim(), stops });
+    const x = await taskCall('save', { id: TD.id, plate: $('tdCar').value, no: $('tdNo').value.trim(), note: $('tdNote').value.trim(), stops, cross });
     render(); showShare(x);
   } catch (e) { $('tdErr').textContent = e.code === 'bad_action' ? L('tdOld', { v: TASK_V }) : e.message; $('tdSave').disabled = false; }
 }
@@ -1065,6 +1106,8 @@ function bindTasks() {
   $('tdStops').addEventListener('change', e => { if (e.target.dataset.k === 't') { readStops(); drawStops(); } });
   $('tdAddLoad').onclick = () => { readStops(); TD.stops.push({ t: 'load', a: '', f: '', u: '' }); drawStops(); };
   $('tdAddUnload').onclick = () => { readStops(); TD.stops.push({ t: 'unload', a: '', f: '', u: '' }); drawStops(); };
+  $('tdAddCross').onclick = () => { readStops(); TD.cross.push({ k: 'ferry', n: '', t: '', p: '', cur: '' }); drawStops(); };
+  $('tdCross').addEventListener('click', e => { const d = e.target.closest('[data-xdel]'); if (d) { readStops(); TD.cross.splice(+d.dataset.xdel, 1); drawStops(); } });
   $('taskForm').addEventListener('submit', e => { if (e.submitter && e.submitter.value === 'save') { e.preventDefault(); saveTaskDlg(); } });
   $('tdCopy').onclick = async () => { try { await navigator.clipboard.writeText($('tdText').value); $('tdCopy').textContent = L('tdCopied'); } catch { $('tdText').select(); } setTimeout(() => { $('tdCopy').textContent = L('tdCopy'); }, 2000); };
   $('view').addEventListener('click', async e => {

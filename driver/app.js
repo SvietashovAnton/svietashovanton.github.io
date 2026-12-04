@@ -679,7 +679,11 @@ const tasks = () => (account && account.tasks) || [];
 const taskActive = x => x.st === 'new' || x.st === 'accepted';
 const nextStop = x => x.s.find(s => !s.ev);
 const fmtDT = iso => { if (!iso) return ''; const d = new Date(iso); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${fmtTime(d)}`; };
-const navUrl = a => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a)}&travelmode=driving`;
+const hasGeo = s => s.la !== '' && s.la != null && s.lo !== '' && s.lo != null;
+const stopAddr = s => [[s.c, s.z].filter(Boolean).join(' '), s.a].filter(Boolean).join(', ');
+// навигация: по координатам, если диспетчер их указал, иначе по адресу с индексом и страной
+const navUrl = s => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(hasGeo(s) ? s.la + ',' + s.lo : stopAddr(s))}&travelmode=driving`;
+const CROSS = { ferry: '⛴', train: '🚆', tunnel: '🚇', bridge: '🌉' };
 function stopWhen(s) {
   const f = s.f ? new Date(s.f) : null, u = s.u ? new Date(s.u) : null;
   if (f && u) return fmtDT(s.f) + ' – ' + (f.toDateString() === u.toDateString() ? fmtTime(u) : fmtDT(s.u));
@@ -729,7 +733,7 @@ function renderTaskBtn() {
   const act = tasks().filter(taskActive), nNew = tasks().filter(x => x.st === 'new').length, cur = act[0], nx = cur && nextStop(cur);
   b.className = 'taskbtn' + (nNew ? ' new' : '');
   b.innerHTML = `<svg><use href="#i-task"/></svg><span><b>${t('task')}${cur && cur.no ? ' № ' + esc(cur.no) : ''}</b>` +
-    `<small>${nx ? esc(`${TYPES[nx.t].label}: ${nx.a}`) : t('taskNone')}</small></span>` +
+    `<small>${nx ? esc(`${TYPES[nx.t].label}: ${stopAddr(nx)}`) : t('taskNone')}</small></span>` +
     (nNew ? `<i class="tnew">${t('taskSt_new')}${nNew > 1 ? ' · ' + nNew : ''}</i>` : '') + '<b>›</b>';
 }
 function renderTasks() {
@@ -739,14 +743,17 @@ function renderTasks() {
     const stops = x.s.map(s => {
       const w = stopWhen(s);
       return `<li class="${s.ev ? 'done' : s === nx && on ? 'next' : ''}"><span class="ic" style="background:${TYPES[s.t].color}"><svg><use href="#${TYPES[s.t].icon}"/></svg></span>` +
-        `<div class="m"><b>${TYPES[s.t].label}</b><span class="addr">${esc(s.a)}</span>${w ? `<small>${w}</small>` : ''}` +
+        `<div class="m"><b>${TYPES[s.t].label}</b><span class="addr">${esc(stopAddr(s))}</span>${w ? `<small>${w}</small>` : ''}` +
+        (hasGeo(s) ? `<small>📍 ${t('taskGeo')}: ${s.la}, ${s.lo}</small>` : '') +
         `${s.ev ? `<small class="ok">✓ ${t('taskMarked', { t: fmtDT(s.et) })}</small>` : ''}</div>` +
-        (on && !s.ev ? `<a class="navbtn" href="${navUrl(s.a)}" target="_blank" rel="noopener"><svg><use href="#i-nav"/></svg>${t('taskNav')}</a>` : '<span></span>') + '</li>';
+        (on && !s.ev ? `<a class="navbtn" href="${navUrl(s)}" target="_blank" rel="noopener"><svg><use href="#i-nav"/></svg>${t('taskNav')}</a>` : '<span></span>') + '</li>';
     }).join('');
     return `<section class="tcard ${x.st}" id="task-${esc(x.id)}">` +
       `<div class="th"><b>${x.no ? '№ ' + esc(x.no) : t('task')}</b><span class="tst ${x.st}">${t('taskSt_' + x.st)}</span></div>` +
       (x.st === 'new' && x.up && x.cr && x.up > x.cr ? `<div class="tchanged">${t('taskChanged')}</div>` : '') +
-      `<ol class="tstops">${stops}</ol>` + (x.note ? `<p class="tnote">${esc(x.note)}</p>` : '') +
+      `<ol class="tstops">${stops}</ol>` +
+      ((x.x || []).length ? `<div class="tcross"><b>${t('taskCross')}</b>${x.x.map(c => `<div>${CROSS[c.k] || ''} ${t('cross_' + c.k)}${c.n ? ': ' + esc(c.n) : ''}${c.t ? ` <small>${fmtDT(c.t)}</small>` : ''}</div>`).join('')}</div>` : '') +
+      (x.note ? `<p class="tnote">${esc(x.note)}</p>` : '') +
       `<div class="tmeta">${t('taskSent', { t: fmtDT(x.up || x.cr) })}${x.ack ? ' · ' + t('taskAckAt', { t: fmtDT(x.ack) }) : ''}</div>` +
       (x.st === 'new' ? `<button class="btn tack" type="button" data-ack="${esc(x.id)}">${t('taskAck')}</button>` : '') + '</section>';
   }).join('') : `<div class="stmsg">${t('taskNone')}</div>`;
@@ -778,7 +785,7 @@ setInterval(() => { if (account && !document.hidden && Date.now() - taskFetch > 
 function fillTaskSelect(type) {
   const opts = [];
   tasks().filter(taskActive).sort((a, b) => (b.st === 'accepted') - (a.st === 'accepted')).forEach(x => x.s.forEach((s, i) => {
-    if (s.t === type && !s.ev) opts.push({ v: x.id + '|' + i, l: (x.no ? '№ ' + x.no + ' · ' : '') + s.a, first: s === nextStop(x) });
+    if (s.t === type && !s.ev) opts.push({ v: x.id + '|' + i, l: (x.no ? '№ ' + x.no + ' · ' : '') + stopAddr(s), first: s === nextStop(x) });
   }));
   $('taskBox').hidden = !opts.length;
   if (!opts.length) return;
