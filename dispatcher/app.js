@@ -11,7 +11,7 @@ let API = (() => {
   try { return localStorage.getItem(API_LS) || (window.APP_CONFIG || {}).api; } catch { return (window.APP_CONFIG || {}).api; }
 })();
 // версия скрипта таблицы, с которой работают приложения; старее — показываем «Обновите скрипт»
-const SCRIPT_MIN = 26;
+const SCRIPT_MIN = 27;
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
 const TYPES = {
@@ -108,7 +108,7 @@ async function load(force) {
       cars = demoData.cars; events = demoData.events.filter(e => { const x = new Date(e.t); return x >= f && x <= t; });
     } else {
       const j = await api('log', { from: f.toISOString(), to: t.toISOString() });
-      cars = j.cars; events = j.events; S.tollOwn = j.tollOwn || []; S.rounds = j.rounds || [];
+      cars = j.cars; events = j.events; S.tollOwn = j.tollOwn || []; S.rounds = j.rounds || []; setTasks(j.tasks);
       if (j.lim) S.lic = scriptLicense(j.lim);           // скрипт v24+: сам проверил ключ и урезал данные
       else {                                             // скрипт старше v24 лицензию не проверяет — 2 машины до обновления
         S.lic = LIC_PUBKEY ? { mode: 'old', max: LIC_FREE_CARS } : { mode: 'off', max: Infinity };
@@ -405,7 +405,11 @@ function render() {
   if (one) $('who').textContent += ' · ' + periodText();
   renderTiles(gs);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === S.tab));
-  ({ summary: viewSummary, shifts: viewShifts, legs: viewLegs, trips: viewTrips, fuel: viewFuel, cost: viewCost, log: viewLog }[S.tab] || viewSummary)(gs);
+  const tn = $('taskNew'); tn.hidden = !one || one.car.ghost || one.car.active === false || (!S.demo && (S.scriptV || 0) < TASK_V);
+  if (!tn.hidden) tn.textContent = L('tdNewFor', { p: one.car.plate });
+  const nAct = (S.tasks || []).filter(x => taskActive(x) && gs.some(g => g.car.plate === x.p)).length;
+  $('tabTasksN').textContent = nAct ? nAct : '';
+  ({ summary: viewSummary, tasks: viewTasks, shifts: viewShifts, legs: viewLegs, trips: viewTrips, fuel: viewFuel, cost: viewCost, log: viewLog }[S.tab] || viewSummary)(gs);
 }
 
 function isOnShift(c) {
@@ -428,6 +432,9 @@ function carAlerts(c) {
     out.push({ kind: 'warn', key: 'cmr', st: last.ts, cmr: last.id,
       text: L(wait ? 'cmrWait' : 'cmrNone') + ' · ' + (noCmr.length > 1 ? L('unloadsN', { n: noCmr.length }) : L('unloadAt', { t: dt(last.ts) }) + (last.place ? ', ' + esc(last.place) : '')) });
   }
+  const late = (S.tasks || []).filter(x => x.p === c.plate && x.st === 'new' && now - new Date(x.up || x.cr) > TASK_LATE_H * 3600e3);
+  if (late.length) out.push({ kind: 'warn', key: 'task', st: new Date(late[0].up || late[0].cr), cmr: late[0].id,
+    text: L('tdNotAcked', { n: late[0].no ? '№ ' + esc(late[0].no) : '', d: dur(now - new Date(late[0].up || late[0].cr)) }) });
   if (!isOnShift(c)) return out;
   const open = g && g.shifts.length && g.shifts[g.shifts.length - 1].open ? g.shifts[g.shifts.length - 1] : null;
   const st = c.shift ? new Date(c.shift.ts) : open ? open.start.ts : null;
@@ -860,8 +867,8 @@ const placeOf = e => esc(e.place) || (e.lat != null ? `${e.lat.toFixed(2)}, ${e.
 function tripRoute(r) {
   const pts = [`<span class="ev"><i style="background:var(--unload)"></i>${placeOf(r.a)}</span> <small class="inl">${dt(r.a.ts)}</small>`];
   r.trips.forEach(t => {
-    t.loads.forEach(l => pts.push(`<span class="ev"><i style="background:var(--load)"></i>${placeOf(l)}</span>`));
-    if (t.b) pts.push(`<span class="ev"><i style="background:var(--unload)"></i>${placeOf(t.b)}</span> <small class="inl">${dt(t.b.ts)}</small>`);
+    t.loads.forEach(l => pts.push(`<span class="ev"><i style="background:var(--load)"></i>${placeOf(l)}</span>${taskTag(l)}`));
+    if (t.b) pts.push(`<span class="ev"><i style="background:var(--unload)"></i>${placeOf(t.b)}</span>${taskTag(t.b)} <small class="inl">${dt(t.b.ts)}</small>`);
   });
   if (r.open) pts.push(`<span class="muted">${L('enRouteNow')}</span>`);
   const tag = r.trips.length > 1 ? `<span class="tag round">${L('roundN', { n: r.trips.length })}${r.how === 'home' ? ' · ' + L('roundAuto') : ''}</span> ` +
@@ -879,6 +886,7 @@ function viewTrips(gs) {
     { k: 'sel', h: '', html: r => r.trips.length === 1 && !r.open ? `<input type="checkbox" data-trip="${esc(r.key)}"${S.tripSel.has(r.key) ? ' checked' : ''}>` : '', csv: () => '' },
     ...carCol(),
     { k: 'rt', h: L('colTrip'), html: tripRoute, s: r => +r.a.ts, csv: r => r.trips.map(t => `${t.a.place} → ${t.loads.map(l => l.place).join(' → ')} → ${t.b ? t.b.place : ''}`).join(' | ') },
+    { k: 'ord', h: L('tdOrder'), html: r => esc(tripOrders(r).join(', ')) || '<span class="muted">—</span>', s: r => tripOrders(r).join(','), csv: r => tripOrders(r).join(', ') },
     { k: 'km', h: L('tMileage'), num: 1, html: r => `${km(r.km)}<small>${L('emptyKm', { k: nf(r.empty) })}</small>`, s: r => r.km, csv: r => Math.round(r.km) },
     { k: 'ms', h: L('colTime'), num: 1, html: r => dur(r.ms), s: r => r.ms, csv: r => nf(r.ms / 3600e3, 1) },
     { k: 'fx', h: L('cFix'), num: 1, html: r => money(r.cost.fixed, cur(r)), s: r => r.cost.fixed || 0, csv: r => Math.round(r.cost.fixed || 0) },
@@ -888,13 +896,19 @@ function viewTrips(gs) {
     { k: 'tot', h: L('cTotal'), num: 1, html: r => `<b>${money(r.cost.total, cur(r))}</b>`, s: r => r.cost.total, csv: r => Math.round(r.cost.total) },
     { k: 'pk', h: L('cPerKm'), num: 1, html: r => moneyKm(r.cost.perKm, cur(r)), s: r => r.cost.perKm || 0, csv: r => r.cost.perKm == null ? '' : r.cost.perKm.toFixed(2) },
   ];
-  const foot = ['', ...(S.sel === ALL ? [''] : []), L('tripsN', { n: rows.length }), km(T.km), '', money(T.fixed, cr), money(T.pay, cr), money(T.fuel, cr), money(T.toll, cr), `<b>${money(T.total, cr)}</b>`, moneyKm(T.km ? T.total / T.km : null, cr)];
+  const foot = ['', ...(S.sel === ALL ? [''] : []), L('tripsN', { n: rows.length }), '', km(T.km), '', money(T.fixed, cr), money(T.pay, cr), money(T.fuel, cr), money(T.toll, cr), `<b>${money(T.total, cr)}</b>`, moneyKm(T.km ? T.total / T.km : null, cr)];
   $('view').innerHTML = `<div class="bar"><h2>${L('tripsFor', { p: periodText() })}</h2>` +
     `<button class="btn pri" id="mergeTrips"${S.tripSel.size > 1 ? '' : ' disabled'}>${L('roundMerge')}</button>${csvBtn('trips')}</div>` + routesHint() +
     table('trips', cols, rows, { name: L('tabTrips'), sort: { k: 'rt', asc: false }, foot, empty: L('noTrips') }) +
     `<p class="note">${L('noteTrips')}</p>`;
 }
 let TRIPROWS = new Map();
+// номера заказов рейса: по загрузкам и разгрузкам, которые водитель привязал к заданию
+function tripOrders(r) {
+  const out = [];
+  r.trips.forEach(t => [...t.loads, t.b].forEach(e => { const k = taskOf(e); if (k && k.x.no && !out.includes(k.x.no)) out.push(k.x.no); }));
+  return out;
+}
 async function mergeTrips() {
   const sel = [...S.tripSel].map(k => TRIPROWS.get(k)).filter(Boolean).sort((a, b) => a.a.ts - b.a.ts);
   if (sel.length < 2) return;
@@ -917,6 +931,157 @@ async function saveRound(op, plate, a, b) {
 }
 function alertNote(msg) { S.err = msg; renderTop(); setTimeout(() => { if (S.err === msg) { S.err = ''; renderTop(); } }, 6000); }
 
+/* ---------- Задания водителям (скрипт v27+) ----------
+   Диспетчер выбирает машину и задаёт точки загрузки/разгрузки (адрес, срок «с — до»), номер заказа, примечание.
+   Задание сохраняется в листе «Задания»; приложение водителя забирает его при открытии и раз в 5 минут.
+   Чтобы водитель узнал сразу, ссылку на задание можно отправить в WhatsApp или Telegram.
+   Отметки загрузки/разгрузки водитель привязывает к точкам задания — у рейсов появляется номер заказа. */
+const TASK_V = 27, TASK_LATE_H = 1;     // «не принято» — тревога, если водитель не принял задание за час
+function setTasks(list) {
+  S.tasks = (list || []).slice().sort((a, b) => (b.up || b.cr || '').localeCompare(a.up || a.cr || ''));
+  S.taskEv = new Map();
+  S.tasks.forEach(x => x.s.forEach((s, i) => { if (s.ev) S.taskEv.set(s.ev, { x, i }); }));
+}
+function upsertTask(x) { setTasks([x, ...(S.tasks || []).filter(y => y.id !== x.id)]); }
+const taskOf = e => e && S.taskEv && S.taskEv.get(e.id);
+const taskTag = e => { const k = taskOf(e); return k ? ` <span class="tag tk" title="${esc(L('tdOrder'))}">${k.x.no ? '№ ' + esc(k.x.no) : esc(L('tdTaskShort'))}</span>` : ''; };
+const taskActive = x => x.st === 'new' || x.st === 'accepted';
+const toLocalInput = iso => { if (!iso) return ''; const d = new Date(iso); return `${dkey(d)}T${tstr(d)}`; };
+function stopWin(s) {
+  const f = s.f ? new Date(s.f) : null, u = s.u ? new Date(s.u) : null;
+  if (f && u) return dt(f) + ' – ' + (dkey(f) === dkey(u) ? tstr(u) : dt(u));
+  return f ? L('tdFrom', { t: dt(f) }) : u ? L('tdUntil', { t: dt(u) }) : '';
+}
+const taskStTag = x => `<span class="tag st-${x.st}">${L('tSt_' + x.st)}</span>`;
+function taskRoute(x, html) {
+  return x.s.map(s => {
+    const w = stopWin(s), lbl = TYPES[s.t].label;
+    if (!html) return `${lbl}: ${s.a}${w ? ' (' + w + ')' : ''}${s.ev ? ' ✓ ' + dt(new Date(s.et)) : ''}`;
+    return `<div class="tstop${s.ev ? ' done' : ''}"><span class="ev"><i style="background:${TYPES[s.t].color}"></i>${lbl}</span> ${esc(s.a)}` +
+      (w ? ` <small class="inl">${w}</small>` : '') + (s.ev ? ` <span class="ok" title="${esc(L('tdMarked'))}">✓ ${dt(new Date(s.et))}</span>` : '') + '</div>';
+  }).join(html ? '' : '\n');
+}
+function viewTasks(gs) {
+  const plates = new Set(gs.map(g => g.car.plate)), old = !S.demo && (S.scriptV || 0) < TASK_V;
+  S.taskFilter = S.taskFilter || 'active';
+  const rows = (S.tasks || []).filter(x => plates.has(x.p) && (S.taskFilter === 'all' || taskActive(x)))
+    .map(x => ({ x, plate: x.p, driver: (S.byPlate.get(x.p) || { car: {} }).car.driver || '' }));
+  const cols = [
+    ...carCol(),
+    { k: 'no', h: L('tdNo'), nw: 1, html: r => r.x.no ? `<b>${esc(r.x.no)}</b>` : '<span class="muted">—</span>', s: r => r.x.no, csv: r => r.x.no },
+    { k: 'rt', h: L('tdRoute'), html: r => taskRoute(r.x, true) + (r.x.note ? `<small>📝 ${esc(r.x.note)}</small>` : ''), s: r => (r.x.s[0] || {}).f || '', csv: r => taskRoute(r.x, false) + (r.x.note ? '\n' + r.x.note : '') },
+    { k: 'st', h: L('tdStatus'), nw: 1, html: r => taskStTag(r.x) + (r.x.ack ? `<small>${L('tdAckAt', { t: dt(new Date(r.x.ack)) })}</small>` : ''), s: r => r.x.st, csv: r => L('tSt_' + r.x.st) + (r.x.ack ? ' ' + dt(new Date(r.x.ack)) : '') },
+    { k: 'up', h: L('tdSentCol'), nw: 1, html: r => dt(new Date(r.x.up || r.x.cr)), s: r => r.x.up || r.x.cr, csv: r => dt(new Date(r.x.up || r.x.cr)) },
+    { k: 'act', h: '', nw: 1, html: r => taskActive(r.x) ? `<button class="lnk" data-tedit="${esc(r.x.id)}">${L('tdEdit')}</button> · <button class="lnk" data-tshare="${esc(r.x.id)}">${L('tdSend')}</button> · <button class="lnk" data-tcancel="${esc(r.x.id)}">${L('tdCancel')}</button>` : '', csv: () => '' },
+  ];
+  const one = S.sel !== ALL ? S.sel : '';
+  $('view').innerHTML = (old ? `<div class="hintbox">${L('tdOld', { v: TASK_V })}</div>` : '') +
+    `<div class="bar"><h2>${L('tasksTitle')}</h2>` +
+    `<div class="seg" id="taskFilter"><button data-f="active" class="${S.taskFilter === 'active' ? 'on' : ''}">${L('tdActive')}</button><button data-f="all" class="${S.taskFilter === 'all' ? 'on' : ''}">${L('tdAll')}</button></div>` +
+    `<button class="btn pri" data-tnew="${esc(one)}"${old ? ' disabled' : ''}>${one ? L('tdNewFor', { p: esc(one) }) : L('tdNew')}</button>${csvBtn('tasks')}</div>` +
+    table('tasks', cols, rows, { name: L('tabTasks'), sort: { k: 'up', asc: false }, empty: L('tdNone') }) +
+    `<p class="note">${L('noteTasks')}</p>`;
+}
+
+/* окно задания */
+let TD = null;      // { id, stops: [...] } — редактируемое задание
+function stopRow(s, i) {
+  const opt = k => `<option value="${k}"${s.t === k ? ' selected' : ''}>${TYPES[k].label}</option>`;
+  return `<div class="stoprow" data-i="${i}"><span class="ev"><i style="background:${TYPES[s.t].color}"></i></span>` +
+    `<select data-k="t">${opt('load')}${opt('unload')}</select>` +
+    `<input data-k="a" maxlength="300" placeholder="${esc(L('tdAddrPh'))}" value="${esc(s.a)}">` +
+    `<label>${L('tdWinFrom')} <input type="datetime-local" data-k="f" value="${toLocalInput(s.f)}"></label>` +
+    `<label>${L('tdWinTo')} <input type="datetime-local" data-k="u" value="${toLocalInput(s.u)}"></label>` +
+    (s.ev ? `<span class="ok" title="${esc(L('tdMarked'))}">✓</span>` : `<button type="button" class="x" data-del="${i}" title="${esc(L('tdDelStop'))}">×</button>`) + '</div>';
+}
+function readStops() {
+  document.querySelectorAll('#tdStops .stoprow').forEach(r => {
+    const s = TD.stops[+r.dataset.i]; r.querySelectorAll('[data-k]').forEach(el => { s[el.dataset.k] = el.value; });
+    s.f = s.f ? new Date(s.f).toISOString() : ''; s.u = s.u ? new Date(s.u).toISOString() : '';
+  });
+}
+function drawStops() { $('tdStops').innerHTML = TD.stops.map(stopRow).join(''); }
+function openTaskDlg(plate, x) {
+  const cars = S.cars.filter(c => c.active !== false && !c.ghost);
+  TD = { id: x ? x.id : '', stops: x ? x.s.map(s => ({ ...s })) : [{ t: 'load', a: '', f: '', u: '' }, { t: 'unload', a: '', f: '', u: '' }] };
+  $('tdTitle').textContent = x ? L('tdEditTitle', { n: x.no || '' }) : L('tdNewTitle');
+  $('tdCar').innerHTML = cars.map(c => `<option value="${esc(c.plate)}">${esc(c.plate)}${c.driver ? ' · ' + esc(c.driver) : ''}</option>`).join('');
+  $('tdCar').value = x ? x.p : plate || (cars[0] || {}).plate || '';
+  $('tdCar').disabled = !!x;
+  $('tdNo').value = x ? x.no : ''; $('tdNote').value = x ? x.note : ''; $('tdErr').textContent = '';
+  $('tdEdit').hidden = false; $('tdShare').hidden = true; $('tdSave').disabled = false;
+  drawStops(); $('taskDlg').showModal();
+  setTimeout(() => (x ? $('tdNo') : $('tdStops').querySelector('[data-k="a"]')).focus(), 30);
+}
+function driverLink(x) {
+  const u = new URL('../driver/', location.href); u.search = '';
+  u.searchParams.set('task', x.id);
+  const id = ((API || '').match(/\/macros\/s\/([\w-]+)\/exec/) || [])[1];
+  if (id && API !== ((window.APP_CONFIG || {}).api || '')) u.searchParams.set('s', id);
+  return u.href;
+}
+function shareText(x, withLink) {
+  return [L('tdMsgHead', { n: x.no ? '№ ' + x.no : '', p: x.p }).replace(/\s+·/, ' ·').trim(),
+    ...x.s.map(s => `${s.t === 'load' ? '⬆' : '⬇'} ${taskRoute({ s: [s] }, false)}`),
+    ...(x.note ? ['📝 ' + x.note] : []),
+    ...(withLink ? ['', L('tdMsgLink') + ' ' + driverLink(x)] : [])].join('\n');
+}
+function showShare(x) {
+  const text = shareText(x, true);
+  $('tdEdit').hidden = true; $('tdShare').hidden = false; $('tdText').value = text;
+  $('tdWa').href = 'https://wa.me/?text=' + encodeURIComponent(text);
+  $('tdTg').href = 'https://t.me/share/url?url=' + encodeURIComponent(driverLink(x)) + '&text=' + encodeURIComponent(shareText(x, false));
+  $('tdTitle').textContent = L('tdSavedTitle', { n: x.no ? '№ ' + x.no : '', p: x.p });
+  if (!$('taskDlg').open) $('taskDlg').showModal();
+}
+async function taskCall(op, data) {
+  if (S.demo) {
+    const now = new Date().toISOString(), old = (S.tasks || []).find(y => y.id === data.id);
+    const x = op === 'save'
+      ? { ...(old || { id: 'T' + Math.random().toString(36).slice(2, 11).toUpperCase(), cr: now, by: 'Kabina Dispo', ack: '' }), p: data.plate, no: data.no, note: data.note,
+          s: data.stops.map((s, i) => ({ ...s, ev: old && old.s[i] && old.s[i].t === s.t ? old.s[i].ev : '', et: old && old.s[i] && old.s[i].t === s.t ? old.s[i].et : '' })), st: 'new', ack: '', up: now }
+      : { ...old, st: op === 'cancel' ? 'cancelled' : 'done', up: now };
+    upsertTask(x); return x;
+  }
+  const j = await api('task', { op, ...data });
+  upsertTask(j.task); return j.task;
+}
+async function saveTaskDlg() {
+  readStops();
+  const stops = TD.stops.map(s => ({ t: s.t, a: s.a.trim(), f: s.f, u: s.u }));
+  if (!stops.length || stops.some(s => !s.a)) { $('tdErr').textContent = L('tdNeedAddr'); return; }
+  if (stops.some(s => s.f && s.u && s.u < s.f)) { $('tdErr').textContent = L('tdBadWin'); return; }
+  $('tdSave').disabled = true; $('tdErr').textContent = '';
+  try {
+    const x = await taskCall('save', { id: TD.id, plate: $('tdCar').value, no: $('tdNo').value.trim(), note: $('tdNote').value.trim(), stops });
+    render(); showShare(x);
+  } catch (e) { $('tdErr').textContent = e.code === 'bad_action' ? L('tdOld', { v: TASK_V }) : e.message; $('tdSave').disabled = false; }
+}
+function bindTasks() {
+  $('tdStops').addEventListener('click', e => {
+    const d = e.target.closest('[data-del]'); if (!d) return;
+    readStops(); TD.stops.splice(+d.dataset.del, 1); drawStops();
+  });
+  $('tdStops').addEventListener('change', e => { if (e.target.dataset.k === 't') { readStops(); drawStops(); } });
+  $('tdAddLoad').onclick = () => { readStops(); TD.stops.push({ t: 'load', a: '', f: '', u: '' }); drawStops(); };
+  $('tdAddUnload').onclick = () => { readStops(); TD.stops.push({ t: 'unload', a: '', f: '', u: '' }); drawStops(); };
+  $('taskForm').addEventListener('submit', e => { if (e.submitter && e.submitter.value === 'save') { e.preventDefault(); saveTaskDlg(); } });
+  $('tdCopy').onclick = async () => { try { await navigator.clipboard.writeText($('tdText').value); $('tdCopy').textContent = L('tdCopied'); } catch { $('tdText').select(); } setTimeout(() => { $('tdCopy').textContent = L('tdCopy'); }, 2000); };
+  $('view').addEventListener('click', async e => {
+    const f = e.target.closest('#taskFilter button'); if (f) { S.taskFilter = f.dataset.f; render(); return; }
+    const n = e.target.closest('[data-tnew]'); if (n) { openTaskDlg(n.dataset.tnew); return; }
+    const find = id => (S.tasks || []).find(x => x.id === id);
+    const ed = e.target.closest('[data-tedit]'); if (ed) { const x = find(ed.dataset.tedit); if (x) openTaskDlg(x.p, x); return; }
+    const sh = e.target.closest('[data-tshare]'); if (sh) { const x = find(sh.dataset.tshare); if (x) showShare(x); return; }
+    const c = e.target.closest('[data-tcancel]');
+    if (c) {
+      const x = find(c.dataset.tcancel); if (!x || !confirm(L('tdCancelQ', { n: x.no ? '№ ' + x.no : '', p: x.p }))) return;
+      try { await taskCall('cancel', { id: x.id }); render(); } catch (err) { alertNote(err.message); }
+    }
+  });
+  $('taskNew').onclick = () => openTaskDlg(S.sel !== ALL ? S.sel : '');
+}
+
 /* ---------- Журнал: все записи ---------- */
 function viewLog(gs) {
   const q = S.logQuery.toLowerCase();
@@ -927,7 +1092,7 @@ function viewLog(gs) {
     { k: 'ty', h: L('colEvent'), nw: 1, html: r => evCell(r), s: r => r.type, csv: r => TYPES[r.type].label },
     ...carCol(),
     { k: 'odo', h: L('colOdo'), num: 1, html: r => nf(r.odo), s: r => r.odo },
-    { k: 'pl', h: L('colPlace'), html: r => esc(r.place) || '<span class="muted">—</span>', s: r => r.place },
+    { k: 'pl', h: L('colPlace'), html: r => (esc(r.place) || '<span class="muted">—</span>') + taskTag(r), s: r => r.place, csv: r => r.place + (taskOf(r) ? ' · ' + (taskOf(r).x.no || '') : '') },
     { k: 'gps', h: L('colCoords'), nw: 1, html: r => mapLink(r) + (r.acc != null ? `<small>± ${nf(r.acc)} ${L('u_m')}</small>` : ''), s: r => r.lat || 0, csv: r => coordTxt(r) },
     { k: 'f', h: L('colDieselAd'), num: 1, html: r => r.type === 'fuel' ? `${lit(r.liters)}${r.adblue ? `<small>AdBlue ${lit(r.adblue)}</small>` : ''}` : '', s: r => r.liters, csv: r => r.type === 'fuel' ? `${r.liters || ''} / ${r.adblue || ''}` : '' },
     { k: 'ph', h: L('colPhoto'), nw: 1, html: r => r.photos.length ? r.photos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">📷${i + 1}</a>`).join(' ') : r.photoWarn ? `<span class="warn" title="${L('photosWaitShort')}">⚠</span>` : '', s: r => r.photos.length, csv: r => r.photos.join(' ') },
@@ -998,6 +1163,7 @@ function bind() {
     if (!document.hidden || (bg && Date.now() - S.updated > 290000)) load(true);
   }, 120000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.updated && Date.now() - S.updated > 120000 && !S.demo) load(true); });
+  bindTasks();
   $('demoExit').onclick = () => { S.demo = false; history.replaceState(null, '', location.pathname); showLogin(''); };
 }
 
