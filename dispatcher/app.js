@@ -1003,7 +1003,7 @@ function viewTasks(gs) {
     { k: 'rt', h: L('tdRoute'), html: r => taskRoute(r.x, true) + (r.x.note ? `<small>📝 ${esc(r.x.note)}</small>` : ''), s: r => (r.x.s[0] || {}).f || '', csv: r => taskRoute(r.x, false) + (r.x.note ? '\n' + r.x.note : '') },
     { k: 'st', h: L('tdStatus'), nw: 1, html: r => taskStTag(r.x) + (r.x.ack ? `<small>${L('tdAckAt', { t: dt(new Date(r.x.ack)) })}</small>` : ''), s: r => r.x.st, csv: r => L('tSt_' + r.x.st) + (r.x.ack ? ' ' + dt(new Date(r.x.ack)) : '') },
     { k: 'up', h: L('tdSentCol'), nw: 1, html: r => dt(new Date(r.x.up || r.x.cr)), s: r => r.x.up || r.x.cr, csv: r => dt(new Date(r.x.up || r.x.cr)) },
-    { k: 'act', h: '', nw: 1, html: r => taskActive(r.x) ? `<button class="lnk" data-tedit="${esc(r.x.id)}">${L('tdEdit')}</button> · <button class="lnk" data-tshare="${esc(r.x.id)}">${L('tdSend')}</button> · <button class="lnk" data-tcancel="${esc(r.x.id)}">${L('tdCancel')}</button>` : '', csv: () => '' },
+    { k: 'act', h: '', nw: 1, html: r => taskActive(r.x) ? `<button class="lnk" data-tedit="${esc(r.x.id)}">${L('tdEdit')}</button> · <button class="lnk" data-tshare="${esc(r.x.id)}">${L('tdSend')}</button> · <button class="lnk" data-tdone="${esc(r.x.id)}">${L('tdDoneBtn')}</button> · <button class="lnk" data-tcancel="${esc(r.x.id)}">${L('tdCancel')}</button>` : '', csv: () => '' },
   ];
   const one = S.sel !== ALL ? S.sel : '';
   $('view').innerHTML = (old ? `<div class="hintbox">${L('tdOld', { v: TASK_V })}</div>` : '') +
@@ -1138,6 +1138,12 @@ function bindTasks() {
     const find = id => (S.tasks || []).find(x => x.id === id);
     const ed = e.target.closest('[data-tedit]'); if (ed) { const x = find(ed.dataset.tedit); if (x) openTaskDlg(x.p, x); return; }
     const sh = e.target.closest('[data-tshare]'); if (sh) { const x = find(sh.dataset.tshare); if (x) showShare(x); return; }
+    const dn = e.target.closest('[data-tdone]');
+    if (dn) {
+      const x = find(dn.dataset.tdone); if (!x || !confirm(L('tdDoneQ', { n: x.no ? '№ ' + x.no : '', p: x.p }))) return;
+      try { await taskCall('done', { id: x.id }); render(); } catch (err) { alertNote(err.message); }
+      return;
+    }
     const c = e.target.closest('[data-tcancel]');
     if (c) {
       const x = find(c.dataset.tcancel); if (!x || !confirm(L('tdCancelQ', { n: x.no ? '№ ' + x.no : '', p: x.p }))) return;
