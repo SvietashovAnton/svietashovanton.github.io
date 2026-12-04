@@ -2,6 +2,8 @@
 /* Kabina Dispo: тексты интерфейса на 8 языках. L('ключ', {подстановки}). */
 const DI18N = {
   ru: {
+    tdDoneBtn: "закрыть",
+    tdDoneQ: "Закрыть задание {n} для {p} как выполненное? Неотмеченные точки останутся без отметки.",
     cCross: "Переправы",
     crossOtherCur: "ещё {n} в другой валюте — не включено",
     cross_ferry: "Паром",
@@ -279,6 +281,8 @@ const DI18N = {
     noteCost: "Постоянные расходы делятся на календарные дни (в месяц × 12 / 365), з/п водителя — за дни, в которые начиналась смена. Дизель и AdBlue — по норме от пробега, а если норма не задана — по заправкам за период; в скобках — по фактическим заправкам за период.",
   },
   uk: {
+    tdDoneBtn: "закрити",
+    tdDoneQ: "Закрити завдання {n} для {p} як виконане? Невідмічені точки залишаться без відмітки.",
     cCross: "Переправи",
     crossOtherCur: "ще {n} в іншій валюті — не враховано",
     cross_ferry: "Пором",
@@ -556,6 +560,8 @@ const DI18N = {
     noteCost: "Постійні витрати діляться на календарні дні (на місяць × 12 / 365), з/п водія — за дні, у які починалася зміна. Дизель і AdBlue — за нормою від пробігу, а якщо норму не задано — за заправками за період.",
   },
   pl: {
+    tdDoneBtn: "zamknij",
+    tdDoneQ: "Zamknąć zlecenie {n} dla {p} jako wykonane? Nieoznaczone punkty pozostaną bez oznaczenia.",
     cCross: "Przeprawy",
     crossOtherCur: "jeszcze {n} w innej walucie — nie wliczono",
     cross_ferry: "Prom",
@@ -833,6 +839,8 @@ const DI18N = {
     noteCost: "Koszty stałe dzielone są na dni kalendarzowe (miesięcznie × 12 / 365), wynagrodzenie kierowcy — za dni, w których zaczynała się zmiana. Diesel i AdBlue — wg normy od przebiegu, a bez normy — wg tankowań w okresie.",
   },
   en: {
+    tdDoneBtn: "close",
+    tdDoneQ: "Close job {n} for {p} as completed? Unmarked stops will stay unmarked.",
     cCross: "Crossings",
     crossOtherCur: "{n} more in another currency — not included",
     cross_ferry: "Ferry",
@@ -1110,6 +1118,8 @@ const DI18N = {
     noteCost: "Fixed costs are spread over calendar days (monthly × 12 / 365); driver pay counts days on which a shift started. Diesel and AdBlue use the consumption norm and mileage, or fill-ups in the period if no norm is set; actual fill-ups are shown in brackets.",
   },
   de: {
+    tdDoneBtn: "abschließen",
+    tdDoneQ: "Auftrag {n} für {p} als erledigt abschließen? Nicht erfasste Stellen bleiben ohne Erfassung.",
     cCross: "Überfahrten",
     crossOtherCur: "{n} weitere in anderer Währung — nicht enthalten",
     cross_ferry: "Fähre",
@@ -1387,6 +1397,8 @@ const DI18N = {
     noteCost: "Fixkosten werden auf Kalendertage verteilt (pro Monat × 12 / 365), Fahrerlohn für Tage, an denen eine Schicht begann. Diesel und AdBlue nach Verbrauchsnorm und Kilometern, ohne Norm nach Tankungen im Zeitraum.",
   },
   hu: {
+    tdDoneBtn: "lezárás",
+    tdDoneQ: "Lezárja teljesítettként a(z) {n} megbízást ({p})? A nem rögzített pontok rögzítés nélkül maradnak.",
     cCross: "Átkelések",
     crossOtherCur: "további {n} más pénznemben — nincs benne",
     cross_ferry: "Komp",
@@ -1664,6 +1676,8 @@ const DI18N = {
     noteCost: "Az állandó költségek naptári napokra oszlanak (havi × 12 / 365), a sofőr bére azokra a napokra, amikor műszak kezdődött. Dízel és AdBlue a fogyasztási norma és a futásteljesítmény alapján, norma nélkül az időszak tankolásai szerint.",
   },
   ro: {
+    tdDoneBtn: "închide",
+    tdDoneQ: "Închideți comanda {n} pentru {p} ca finalizată? Punctele nemarcate rămân nemarcate.",
     cCross: "Traversări",
     crossOtherCur: "încă {n} în altă monedă — neincluse",
     cross_ferry: "Feribot",
@@ -1941,6 +1955,8 @@ const DI18N = {
     noteCost: "Costurile fixe se împart pe zile calendaristice (lunar × 12 / 365), salariul șoferului pe zilele în care a început o tură. Motorina și AdBlue după normă și kilometraj, iar fără normă după alimentările din perioadă.",
   },
   cs: {
+    tdDoneBtn: "uzavřít",
+    tdDoneQ: "Uzavřít zakázku {n} pro {p} jako splněnou? Nezaznamenané body zůstanou bez záznamu.",
     cCross: "Přepravy",
     crossOtherCur: "další {n} v jiné měně — nezapočteno",
     cross_ferry: "Trajekt",
