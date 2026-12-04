@@ -702,6 +702,24 @@ function viewFuel(gs) {
    dn — норма дизеля л/100 км, an — AdBlue в % от дизеля, cur — валюта.
    Постоянные — на календарные дни периода (в месяц × 12 / 365 за день), з/п — за дни, в которые начиналась смена,
    топливо — по норме от пробега (без нормы — по заправкам), а рядом в скобках — по фактическим заправкам за период. */
+/* Переправы из заданий: задание относится к отрезку, в который попала первая отметка водителя по его точкам
+   (так одно задание не считается дважды в соседних рейсах или днях). Стоимость в другой валюте, чем у машины, не складываем. */
+function crossOf(g, from, to, cur) {
+  const r = { sum: 0, any: false, other: 0 };
+  if (!S.taskEv) return r;
+  const firstTs = new Map();
+  g.events.forEach(e => { const k = S.taskEv.get(e.id); if (k && k.x.p === g.car.plate && (!firstTs.has(k.x) || e.ts < firstTs.get(k.x))) firstTs.set(k.x, e.ts); });
+  firstTs.forEach((ts, x) => {
+    if (ts < from || ts >= to || x.st === 'cancelled') return;
+    (x.x || []).forEach(c => {
+      if (c.p === '' || c.p == null) return;
+      if (c.cur && c.cur !== cur) { r.other++; return; }
+      r.sum += Number(c.p); r.any = true;
+    });
+  });
+  return r;
+}
+const crossCell = (r, cur) => r.crossR && r.crossR.other ? `${money(r.cross, cur)}<small class="warn">${L('crossOtherCur', { n: r.crossR.other })}</small>` : money(r.cross, cur);
 function costOf(g, from, to) {
   const c = g.car.cost || {}, has = k => typeof c[k] === 'number';
   const sh = g.shifts.filter(s => s.start.ts >= from && s.start.ts < to);
@@ -719,10 +737,11 @@ function costOf(g, from, to) {
   r.adblue = has('ap') ? r.aL * c.ap : null;
   r.tollR = tollOf(g, from, to);
   r.toll = r.tollR.any ? r.tollR.sum : null;
+  r.crossR = crossOf(g, from, to, r.cur); r.cross = r.crossR.any ? r.crossR.sum : null;
   r.factDiesel = has('dp') ? r.factD * c.dp : null;     // свой подсчёт по заправкам — показываем в скобках
   r.factAdblue = has('ap') ? r.factA * c.ap : null;
   [['fixed', 'cFix'], ['pay', 'cPay'], ['diesel', 'cDiesel'], ['adblue', 'cAdblue']].forEach(([k, n]) => { if (r[k] == null) r.missing.push(L(n)); });
-  r.total = ['fixed', 'pay', 'diesel', 'adblue', 'toll'].reduce((t, k) => t + (r[k] || 0), 0);
+  r.total = ['fixed', 'pay', 'diesel', 'adblue', 'toll', 'cross'].reduce((t, k) => t + (r[k] || 0), 0);
   r.perKm = r.km > 0 ? r.total / r.km : null;
   return r;
 }
@@ -734,7 +753,7 @@ const money = (n, cur) => {
 const moneyKm = (n, cur) => n == null ? '—' : (() => { try { return new Intl.NumberFormat(LOC(), { style: 'currency', currency: cur || 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n); } catch { return nf(n, 2) + ' ' + esc(cur || ''); } })();
 function sumCost(rows) {
   const curs = new Set(rows.map(r => r.cur)), t = { cur: rows[0] ? rows[0].cur : 'EUR', mixed: curs.size > 1, km: 0, total: 0 };
-  ['fixed', 'pay', 'diesel', 'adblue', 'toll', 'factDiesel', 'factAdblue'].forEach(k => { t[k] = rows.some(r => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null; });
+  ['fixed', 'pay', 'diesel', 'adblue', 'toll', 'cross', 'factDiesel', 'factAdblue'].forEach(k => { t[k] = rows.some(r => r[k] != null) ? rows.reduce((a, r) => a + (r[k] || 0), 0) : null; });
   t.dL = 0; t.factD = 0; t.dNorm = rows.some(r => r.dNorm); t.aNorm = rows.some(r => r.aNorm);
   rows.forEach(r => { t.km += r.km; t.total += r.total; t.dL += r.dL; t.factD += r.factD; });
   t.tollApprox = rows.some(r => r.tollR.approx); t.tollMissing = rows.reduce((a, r) => a + r.tollR.missing, 0);
@@ -783,13 +802,14 @@ function viewCost(gs) {
     { k: 'ds', h: L('cDiesel'), num: 1, html: r => msub(r.diesel, r.dNorm, r.factDiesel, cur(r)), s: r => r.diesel || 0, csv: r => r.diesel == null ? '' : Math.round(r.diesel) },
     { k: 'ab', h: L('cAdblue'), num: 1, html: r => msub(r.adblue, r.aNorm, r.factAdblue, cur(r)), s: r => r.adblue || 0, csv: r => r.adblue == null ? '' : Math.round(r.adblue) },
     { k: 'mt', h: L('cToll'), num: 1, html: r => tollCell(r.tollR, cur(r), !one), s: r => r.toll || 0, csv: r => r.toll == null ? '' : Math.round(r.toll) },
+    { k: 'cx', h: L('cCross'), num: 1, html: r => crossCell(r, cur(r)), s: r => r.cross || 0, csv: r => r.cross == null ? '' : Math.round(r.cross) },
     { k: 'tot', h: L('cTotal'), num: 1, html: r => `<b>${money(r.total, cur(r))}</b>${r.missing.length && r.set ? `<small class="warn">${L('costMissing', { m: r.missing.join(', ') })}</small>` : ''}`, s: r => r.total, csv: r => Math.round(r.total) },
     { k: 'pk', h: L('cPerKm'), num: 1, html: r => moneyKm(r.perKm, cur(r)), s: r => r.perKm || 0, csv: r => r.perKm == null ? '' : r.perKm.toFixed(2) },
   ];
   const tm = n => T.mixed ? '—' : money(n, T.cur);
   const tmf = (n, norm, f) => T.mixed ? '—' : msub(n, norm, f, T.cur);
   const foot = [L('total'), km(T.km), '', tm(T.fixed), tm(T.pay), T.dL || T.factD ? lsub(T.dL, T.dNorm, T.factD) : '', tmf(T.diesel, T.dNorm, T.factDiesel), tmf(T.adblue, T.aNorm, T.factAdblue),
-    T.toll == null ? '—' : (T.tollApprox ? '≈ ' : '') + tm(T.toll), `<b>${tm(T.total)}</b>`, T.mixed ? '—' : moneyKm(T.perKm, T.cur)];
+    T.toll == null ? '—' : (T.tollApprox ? '≈ ' : '') + tm(T.toll), T.cross == null ? '—' : tm(T.cross), `<b>${tm(T.total)}</b>`, T.mixed ? '—' : moneyKm(T.perKm, T.cur)];
   html += `<div class="bar"><h2>${L('costFor', { p: periodText() })}</h2>` +
     (one ? `<div class="seg" id="gran"><button data-g="day" class="${S.gran === 'day' ? 'on' : ''}">${L('gDay')}</button><button data-g="week" class="${S.gran === 'week' ? 'on' : ''}">${L('gWeek')}</button><button data-g="month" class="${S.gran === 'month' ? 'on' : ''}">${L('gMonth')}</button></div>` : '') +
     `${csvBtn('cost')}</div>` +
@@ -835,7 +855,8 @@ function costSpan(g, from, to, km) {
   r.dL = has('dn') ? km * c.dn / 100 : r.factD; r.aL = has('an') ? r.dL * c.an / 100 : r.factA;
   r.fuel = has('dp') ? r.dL * c.dp + (has('ap') ? r.aL * c.ap : 0) : null;
   r.tollR = tollOf(g, from, to); r.toll = r.tollR.any ? r.tollR.sum : null;
-  r.total = ['fixed', 'pay', 'fuel', 'toll'].reduce((t, k) => t + (r[k] || 0), 0);
+  r.crossR = crossOf(g, from, to, r.cur); r.cross = r.crossR.any ? r.crossR.sum : null;
+  r.total = ['fixed', 'pay', 'fuel', 'toll', 'cross'].reduce((t, k) => t + (r[k] || 0), 0);
   r.perKm = km > 0 ? r.total / km : null;
   return r;
 }
@@ -879,8 +900,8 @@ function viewTrips(gs) {
   S.tripSel = S.tripSel || new Set();
   const rows = tripRows(gs), cur = r => r.cost.cur;
   TRIPROWS = new Map(rows.map(r => [r.key, r]));
-  const T = rows.reduce((t, r) => { t.km += r.km; t.empty += r.empty; ['fixed', 'pay', 'fuel', 'toll', 'total'].forEach(k => { t[k] += r.cost[k] || 0; }); return t; },
-    { km: 0, empty: 0, fixed: 0, pay: 0, fuel: 0, toll: 0, total: 0 });
+  const T = rows.reduce((t, r) => { t.km += r.km; t.empty += r.empty; ['fixed', 'pay', 'fuel', 'toll', 'cross', 'total'].forEach(k => { t[k] += r.cost[k] || 0; }); return t; },
+    { km: 0, empty: 0, fixed: 0, pay: 0, fuel: 0, toll: 0, cross: 0, total: 0 });
   const cr = rows[0] ? cur(rows[0]) : 'EUR';
   const cols = [
     { k: 'sel', h: '', html: r => r.trips.length === 1 && !r.open ? `<input type="checkbox" data-trip="${esc(r.key)}"${S.tripSel.has(r.key) ? ' checked' : ''}>` : '', csv: () => '' },
@@ -893,10 +914,11 @@ function viewTrips(gs) {
     { k: 'pay', h: L('cPay'), num: 1, html: r => `${money(r.cost.pay, cur(r))}<small>${L('daysN', { n: nf(r.cost.days, 1) })}</small>`, s: r => r.cost.pay || 0, csv: r => Math.round(r.cost.pay || 0) },
     { k: 'fu', h: L('cFuel'), num: 1, html: r => money(r.cost.fuel, cur(r)), s: r => r.cost.fuel || 0, csv: r => Math.round(r.cost.fuel || 0) },
     { k: 'mt', h: L('cToll'), num: 1, html: r => tollCell(r.cost.tollR, cur(r), S.sel === ALL), s: r => r.cost.toll || 0, csv: r => Math.round(r.cost.toll || 0) },
+    { k: 'cx', h: L('cCross'), num: 1, html: r => crossCell(r.cost, cur(r)), s: r => r.cost.cross || 0, csv: r => Math.round(r.cost.cross || 0) },
     { k: 'tot', h: L('cTotal'), num: 1, html: r => `<b>${money(r.cost.total, cur(r))}</b>`, s: r => r.cost.total, csv: r => Math.round(r.cost.total) },
     { k: 'pk', h: L('cPerKm'), num: 1, html: r => moneyKm(r.cost.perKm, cur(r)), s: r => r.cost.perKm || 0, csv: r => r.cost.perKm == null ? '' : r.cost.perKm.toFixed(2) },
   ];
-  const foot = ['', ...(S.sel === ALL ? [''] : []), L('tripsN', { n: rows.length }), '', km(T.km), '', money(T.fixed, cr), money(T.pay, cr), money(T.fuel, cr), money(T.toll, cr), `<b>${money(T.total, cr)}</b>`, moneyKm(T.km ? T.total / T.km : null, cr)];
+  const foot = ['', ...(S.sel === ALL ? [''] : []), L('tripsN', { n: rows.length }), '', km(T.km), '', money(T.fixed, cr), money(T.pay, cr), money(T.fuel, cr), money(T.toll, cr), money(T.cross, cr), `<b>${money(T.total, cr)}</b>`, moneyKm(T.km ? T.total / T.km : null, cr)];
   $('view').innerHTML = `<div class="bar"><h2>${L('tripsFor', { p: periodText() })}</h2>` +
     `<button class="btn pri" id="mergeTrips"${S.tripSel.size > 1 ? '' : ' disabled'}>${L('roundMerge')}</button>${csvBtn('trips')}</div>` + routesHint() +
     table('trips', cols, rows, { name: L('tabTrips'), sort: { k: 'rt', asc: false }, foot, empty: L('noTrips') }) +
