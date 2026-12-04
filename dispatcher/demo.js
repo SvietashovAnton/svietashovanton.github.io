@@ -71,7 +71,7 @@
             pos = target.slice();
             t += (0.3 + r() * 1.5) * 3600e3;                                                       // ожидание / погрузка
             const type = phase === 'toLoad' ? 'load' : 'unload';
-            if (!ev(type, t, { c: target[0] })) return finish();
+            if (!ev(type, t, { c: target[0], ...(type === 'unload' && r() < 0.9 ? { f: ['demo-cmr.svg'] } : {}) })) return finish();
             t += 0.3 * 3600e3;
             // иногда догруз в соседнем городе или вторая точка разгрузки
             if (r() < 0.12) { /* фаза та же — ещё одна загрузка/разгрузка */ } else phase = phase === 'toLoad' ? 'toUnload' : 'toLoad';

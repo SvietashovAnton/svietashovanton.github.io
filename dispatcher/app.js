@@ -279,9 +279,18 @@ function isOnShift(c) {
 /* ---------- тревоги: смена дольше 15 ч, нет отметок N часов ----------
    Считаем по всем активным машинам, независимо от выбранного периода. */
 const SHIFT_MAX_H = 15;
+const CMR_GRACE_H = 1, CMR_DAYS = 7;   // фото CMR ждём в течение часа после разгрузки, проверяем последние 7 дней
 function carAlerts(c) {
-  if (c.active === false || !isOnShift(c)) return [];
+  if (c.active === false) return [];
   const g = S.byPlate.get(c.plate), now = Date.now(), out = [];
+  // разгрузки без фото документов (CMR)
+  const noCmr = g ? g.events.filter(e => e.type === 'unload' && !e.photos.length && now - e.ts > CMR_GRACE_H * 3600e3 && now - e.ts < CMR_DAYS * 864e5) : [];
+  if (noCmr.length) {
+    const last = noCmr[noCmr.length - 1], wait = noCmr.every(e => e.photoWarn);
+    out.push({ kind: 'warn', key: 'cmr', st: last.ts, cmr: last.id,
+      text: (wait ? 'фото CMR ждут на телефоне' : 'нет фото CMR') + (noCmr.length > 1 ? ` · разгрузок: ${noCmr.length}` : ` · разгрузка ${dt(last.ts)}${last.place ? ', ' + esc(last.place) : ''}`) });
+  }
+  if (!isOnShift(c)) return out;
   const open = g && g.shifts.length && g.shifts[g.shifts.length - 1].open ? g.shifts[g.shifts.length - 1] : null;
   const st = c.shift ? new Date(c.shift.ts) : open ? open.start.ts : null;
   if (!st) return out;
@@ -302,14 +311,14 @@ function renderAlerts() {
   box.hidden = false;
   box.innerHTML = (al.length
     ? `<b>⚠ Внимание:</b>` + al.map(a => `<button class="al ${a.kind}" data-p="${esc(a.c.plate)}" title="${esc(a.c.driver || '')}">${esc(a.c.plate)} · ${a.text}</button>`).join('')
-    : `<span class="muted">Тревог нет: все смены короче ${SHIFT_MAX_H} ч${S.quietH ? `, отметки не реже чем раз в ${S.quietH} ч` : ''}.</span>`) +
+    : `<span class="muted">Тревог нет: все смены короче ${SHIFT_MAX_H} ч${S.quietH ? `, отметки не реже чем раз в ${S.quietH} ч` : ''}, у разгрузок есть фото CMR.</span>`) +
     `<span class="cfg">${quietSel}${canNotify ? '<button id="notifyOn">Уведомления на компьютер</button>' : ''}</span>`;
   // уведомление браузера — один раз на тревогу (машина + вид + смена)
   if ('Notification' in window && Notification.permission === 'granted' && !S.demo) {
     for (const a of al) {
-      const k = a.c.plate + '|' + a.key + '|' + +a.st;
+      const k = a.c.plate + '|' + a.key + '|' + (a.cmr || +a.st);
       if (notified.has(k)) continue; notified.add(k);
-      try { new Notification(`${a.c.plate}: ${a.text}`, { body: a.c.driver || '', tag: k, icon: '../driver/icon-192.png' }); } catch {}
+      try { new Notification(`${a.c.plate}: ${a.text.replace(/&[^;]+;/g, ' ')}`, { body: a.c.driver || '', tag: k, icon: '../driver/icon-192.png' }); } catch {}
     }
   }
 }
