@@ -39,7 +39,7 @@
  * - После обновления этого файла: Развернуть → Управление развертываниями → ✏️ → Новая версия.
  */
 
-const SCRIPT_VERSION = 23;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
+const SCRIPT_VERSION = 24;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
 const APP_URL = 'https://svietashovanton.github.io/driver/';
 const SETUP_URL = 'https://svietashovanton.github.io/driver/setup.html';
 const CODE_URL = 'https://raw.githubusercontent.com/SvietashovAnton/svietashovanton.github.io/master/driver/google-apps-script.gs';
@@ -389,13 +389,18 @@ function rebuildMenu() {
 function admin_(req) {
   const key = adminKey_(false);
   if (!key || String(req.key || '') !== key) return { ok: false, error: 'bad_key', message: 'Неверный ключ диспетчера' };
-  if (req.action === 'fleet') return Object.assign({ ok: true, cars: fleet_(), tz: Session.getScriptTimeZone() }, licenseInfo_());
+  // Лицензия проверяется здесь, в скрипте: без действующего ключа диспетчер получает данные только первых машин в пределах лимита.
+  const lim = licenseState_(), cars = licensedCars_(fleet_(), lim);
+  const info = { lic: lim.key, sid: SpreadsheetApp.getActiveSpreadsheet().getId(), lim: licensePublic_(lim) };
+  if (req.action === 'fleet') return Object.assign({ ok: true, cars: cars, tz: Session.getScriptTimeZone() }, info);
   if (req.action === 'log') {
     const to = req.to ? new Date(req.to) : new Date();
     let from = req.from ? new Date(req.from) : new Date(to.getTime() - 31 * 864e5);
     if (isNaN(from) || isNaN(to)) return { ok: false, error: 'bad_request', message: 'Неверный период' };
     if (to - from > 400 * 864e5) from = new Date(to.getTime() - 400 * 864e5);
-    return Object.assign({ ok: true, cars: fleet_(), events: adminLog_(from, to, req.plate ? String(req.plate) : ''), tz: Session.getScriptTimeZone() }, licenseInfo_());
+    let events = adminLog_(from, to, req.plate ? String(req.plate) : '');
+    if (lim.limited) { const keep = {}; cars.forEach(c => { keep[c.plate] = 1; }); events = events.filter(e => keep[e.p]); }
+    return Object.assign({ ok: true, cars: cars, events: events, tz: Session.getScriptTimeZone() }, info);
   }
   return { ok: false, error: 'bad_action' };
 }
@@ -461,16 +466,132 @@ function adminKey_(create) {
 }
 
 /* ===================== Лицензия =====================
-   Ключ лицензии хранится в свойствах скрипта. Проверяет его подпись приложение диспетчера:
-   ключ привязан к этой таблице (sid), числу машин и сроку. Водителей лицензия не касается. */
-function licenseInfo_() {
-  return { lic: PropertiesService.getScriptProperties().getProperty('LICENSE') || '', sid: SpreadsheetApp.getActiveSpreadsheet().getId() };
+   Ключ лицензии хранится в свойствах скрипта: base64url(JSON {c, s: ID таблицы, n: машин, e: последний день, i})
+   + '.' + base64url(подпись ECDSA P-256 / SHA-256 первой части). Скрипт сам проверяет подпись открытым ключом Kabina
+   и отдаёт диспетчеру данные только тех машин, что входят в лицензию. Время берётся с серверов Google,
+   а не с компьютера диспетчера. Водителей лицензия не касается: их записи принимаются всегда. */
+const LIC_PUB = { x: 'VDLlBzdJOYGTCJzkTOva6vSNhL2WPvkukWG87o0fJ3Y', y: 'q7bvnnt59ouy1SSjxJlH-7sfAo1cU0FwSOzsCXoO7ic' };
+const LIC_FREE_CARS = 2, LIC_GRACE_DAYS = 14;
+
+/** Состояние лицензии: mode paid | grace | free | expired | invalid, max — сколько машин видит диспетчер. */
+function licenseState_(now) {
+  now = now || new Date();
+  const key = PropertiesService.getScriptProperties().getProperty('LICENSE') || '';
+  const free = mode => ({ mode: mode, max: LIC_FREE_CARS, key: key });
+  if (!key) return free('free');
+  const d = licenseVerify_(key);
+  if (!d) return free('invalid');
+  if (d.s !== SpreadsheetApp.getActiveSpreadsheet().getId()) return Object.assign(free('invalid'), { other: true });
+  let until;
+  try { until = Utilities.parseDate(String(d.e) + ' 23:59:59', Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss'); } catch (e) { return free('invalid'); }
+  const base = { max: Math.max(LIC_FREE_CARS, Number(d.n) || 0), until: until, company: String(d.c || ''), key: key };
+  if (now <= until) return Object.assign({ mode: 'paid', soon: until - now < LIC_GRACE_DAYS * 864e5 }, base);
+  const graceEnd = new Date(until.getTime() + LIC_GRACE_DAYS * 864e5);
+  if (now <= graceEnd) return Object.assign({ mode: 'grace', graceEnd: graceEnd }, base);
+  return Object.assign(free('expired'), { until: until });
+}
+
+/** То, что видит приложение диспетчера (без самого ключа). */
+function licensePublic_(lim) {
+  const o = { mode: lim.mode, max: lim.max, total: lim.total || 0, limited: !!lim.limited };
+  if (lim.until) o.until = lim.until.toISOString();
+  if (lim.graceEnd) o.graceEnd = lim.graceEnd.toISOString();
+  if (lim.soon) o.soon = true;
+  if (lim.other) o.other = true;
+  if (lim.company) o.company = lim.company;
+  return o;
+}
+
+/** Машины для диспетчера: при превышении лимита — первые активные по госномеру. */
+function licensedCars_(cars, lim) {
+  const active = cars.filter(c => c.active).sort((a, b) => a.plate < b.plate ? -1 : a.plate > b.plate ? 1 : 0);
+  lim.total = active.length;
+  lim.limited = active.length > lim.max;
+  if (!lim.limited) return cars;
+  const keep = {};
+  active.slice(0, lim.max).forEach(c => { keep[c.plate] = 1; });
+  return cars.filter(c => keep[c.plate]);
+}
+
+/** Содержимое ключа, если подпись верна, иначе null. Результат проверки кешируется на 6 часов. */
+function licenseVerify_(key) {
+  const parts = String(key).split('.');
+  if (parts.length !== 2) return null;
+  const cache = CacheService.getScriptCache(), ck = 'lic:' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key));
+  let ok = cache.get(ck);
+  if (ok === null) {
+    ok = licenseSigOk_(parts[0], parts[1]) ? '1' : '0';
+    cache.put(ck, ok, 21600);
+  }
+  if (ok !== '1') return null;
+  try { return JSON.parse(Utilities.newBlob(b64u_(parts[0])).getDataAsString('UTF-8')); } catch (e) { return null; }
+}
+
+function b64u_(s) { s = String(s); while (s.length % 4) s += '='; return Utilities.base64DecodeWebSafe(s); }
+function hex_(bytes) { return bytes.map(b => ('0' + (b & 255).toString(16)).slice(-2)).join(''); }
+
+/** Проверка подписи ECDSA P-256 (формат WebCrypto: r||s по 32 байта) — на BigInt, без внешних библиотек. */
+function licenseSigOk_(head, sigB64) {
+  let sig;
+  try { sig = b64u_(sigB64); } catch (e) { return false; }
+  if (sig.length !== 64) return false;
+  const P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
+  const N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+  const G = [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n];
+  const big = bytes => BigInt('0x' + (hex_(bytes) || '0'));
+  const r = big(sig.slice(0, 32)), s = big(sig.slice(32));
+  if (r < 1n || r >= N || s < 1n || s >= N) return false;
+  const Q = [big(b64u_(LIC_PUB.x)), big(b64u_(LIC_PUB.y))];
+  const z = big(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, head, Utilities.Charset.US_ASCII));
+  const mod = (a, m) => { a %= m; return a < 0n ? a + m : a; };
+  const inv = (a, m) => {            // обратный по модулю (расширенный алгоритм Евклида)
+    let [x0, x1, r0, r1] = [0n, 1n, m, mod(a, m)];
+    while (r1) { const q = r0 / r1; [x0, x1] = [x1, x0 - q * x1]; [r0, r1] = [r1, r0 - q * r1]; }
+    return mod(x0, m);
+  };
+  // Точки в якобиевых координатах [X, Y, Z]; Z = 0 — бесконечность.
+  const dbl = p => {
+    const [X, Y, Z] = p; if (!Z || !Y) return [0n, 1n, 0n];
+    const YY = Y * Y % P, S = 4n * X * YY % P, ZZ = Z * Z % P, M = 3n * (X - ZZ) * (X + ZZ) % P;
+    const X3 = mod(M * M - 2n * S, P);
+    return [X3, mod(M * (S - X3) - 8n * YY * YY, P), 2n * Y * Z % P];
+  };
+  const add = (p, q) => {
+    if (!p[2]) return q; if (!q[2]) return p;
+    const Z1Z1 = p[2] * p[2] % P, Z2Z2 = q[2] * q[2] % P;
+    const U1 = p[0] * Z2Z2 % P, U2 = q[0] * Z1Z1 % P, S1 = p[1] * q[2] * Z2Z2 % P, S2 = q[1] * p[2] * Z1Z1 % P;
+    if (U1 === U2) return S1 === S2 ? dbl(p) : [0n, 1n, 0n];
+    const H = mod(U2 - U1, P), R = mod(S2 - S1, P), HH = H * H % P, HHH = H * HH % P, V = U1 * HH % P;
+    const X3 = mod(R * R - HHH - 2n * V, P);
+    return [X3, mod(R * (V - X3) - S1 * HHH, P), H * p[2] * q[2] % P];
+  };
+  const w = inv(s, N), u1 = z * w % N, u2 = r * w % N;
+  const g = [G[0], G[1], 1n], q = [Q[0], Q[1], 1n], gq = add(g, q);
+  let acc = [0n, 1n, 0n];
+  for (let i = 255; i >= 0; i--) {   // u1·G + u2·Q за один проход (приём Шамира)
+    acc = dbl(acc);
+    const b1 = (u1 >> BigInt(i)) & 1n, b2 = (u2 >> BigInt(i)) & 1n;
+    if (b1 && b2) acc = add(acc, gq); else if (b1) acc = add(acc, g); else if (b2) acc = add(acc, q);
+  }
+  if (!acc[2]) return false;
+  const zi = inv(acc[2], P);
+  return acc[0] * zi % P * zi % P % N === r;
+}
+
+/** Строка о лицензии для меню и отчёта поддержки. */
+function licenseText_(lim) {
+  const day = d => Utilities.formatDate(d, Session.getScriptTimeZone(), 'dd.MM.yyyy');
+  if (lim.mode === 'paid') return 'ключ действует до ' + day(lim.until) + ', машин: ' + lim.max + (lim.company ? ' (' + lim.company + ')' : '');
+  if (lim.mode === 'grace') return 'срок ключа истёк ' + day(lim.until) + '; до ' + day(lim.graceEnd) + ' ограничений нет, потом — ' + LIC_FREE_CARS + ' машины';
+  if (lim.mode === 'expired') return 'срок ключа истёк ' + day(lim.until) + ' — бесплатный режим, ' + LIC_FREE_CARS + ' машины';
+  if (lim.mode === 'invalid') return (lim.other ? 'ключ выпущен для другой таблицы' : 'ключ не прошёл проверку подписи') + ' — бесплатный режим, ' + LIC_FREE_CARS + ' машины';
+  return 'ключ не введён — бесплатный режим, ' + LIC_FREE_CARS + ' машины';
 }
 
 function licenseMenu() {
   const ui = SpreadsheetApp.getUi(), props = PropertiesService.getScriptProperties(), cur = props.getProperty('LICENSE') || '';
   const r = ui.prompt('Ключ лицензии Kabina',
-    (cur ? 'Сейчас введён ключ: ' + cur.slice(0, 16) + '…\n\n' : 'Ключ не введён — работает бесплатный режим (до 2 машин в Kabina Dispo).\n\n') +
+    'Сейчас: ' + licenseText_(licenseState_()) + '.\n\n' +
     'Вставьте ключ из письма. Чтобы удалить ключ, введите «-».\nID этой таблицы (нужен для выпуска ключа): ' + SpreadsheetApp.getActiveSpreadsheet().getId(),
     ui.ButtonSet.OK_CANCEL);
   if (r.getSelectedButton() !== ui.Button.OK) return;
@@ -478,7 +599,9 @@ function licenseMenu() {
   if (v === '-') { props.deleteProperty('LICENSE'); ui.alert('Ключ удалён.'); return; }
   if (!/^[\w-]{20,}\.[\w-]{40,}$/.test(v)) { ui.alert('Это не похоже на ключ Kabina. Скопируйте его из письма целиком.'); return; }
   props.setProperty('LICENSE', v);
-  ui.alert('Ключ сохранён. Kabina Dispo проверит его при следующем обновлении данных.');
+  const lim = licenseState_();
+  ui.alert(lim.mode === 'paid' || lim.mode === 'grace' ? 'Ключ сохранён: ' + licenseText_(lim) + '.'
+    : 'Ключ сохранён, но не действует: ' + licenseText_(lim) + '. Проверьте, что ключ выпущен для этой таблицы, или напишите в поддержку Kabina.');
 }
 
 function dispatcherMenu() {
@@ -1096,7 +1219,7 @@ function supportReport_() {
   const L1 = [];
   L1.push('Kabina — отчёт для поддержки, ' + fmt(new Date()) + ' (' + tz + ')');
   L1.push('Версия скрипта: ' + SCRIPT_VERSION + '; веб-приложение: ' + (webAppId_() ? 'задано' : 'НЕ задано') + '; ключ диспетчера: ' + (adminKey_(false) ? 'есть' : 'нет') +
-    '; ключ лицензии: ' + (PropertiesService.getScriptProperties().getProperty('LICENSE') ? 'введён' : 'нет'));
+    '; лицензия: ' + licenseText_(licenseState_()));
   let cells = 0;
   ss.getSheets().forEach(sh => { cells += sh.getMaxRows() * sh.getMaxColumns(); });
   L1.push('Листы: ' + ss.getSheets().map(sh => sh.getName() + ' (' + Math.max(0, sh.getLastRow() - 1) + ')').join(', ') + '; ячеек: ' + cells + ' из 10 000 000');

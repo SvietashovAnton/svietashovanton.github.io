@@ -1,5 +1,5 @@
 'use strict';
-/* Kabina: проверка ключа лицензии в Kabina Dispo.
+/* Kabina: ключ лицензии.
    Ключ = base64url(JSON {c: компания, s: ID таблицы, n: машин, e: 'ГГГГ-ММ-ДД' последний день, i: дата выпуска})
           + '.' + base64url(подпись ECDSA P-256 / SHA-256 первой части).
    Подписывает владелец Kabina на странице license-tool.html своим закрытым ключом; здесь — только открытый.
@@ -26,24 +26,9 @@ async function verifyLicenseSig(p, jwk) {
   } catch { return false; }
 }
 
-/* Состояние лицензии: mode
-   off      — проверка выключена (нет открытого ключа, старый скрипт или демо) — без ограничений
-   paid     — ключ действует: max машин, until — последний день
-   grace    — срок вышел меньше 14 дней назад: ограничений ещё нет, предупреждаем
-   free     — ключа нет: 2 машины
-   expired  — срок вышел больше 14 дней назад: 2 машины
-   invalid  — подпись не сошлась или ключ от другой таблицы: 2 машины */
-async function checkLicense(lic, sid, now = new Date()) {
-  if (!LIC_PUBKEY || !sid) return { mode: 'off', max: Infinity };
-  if (!lic) return { mode: 'free', max: LIC_FREE_CARS };
-  const p = parseLicense(lic);
-  if (!p || !(await verifyLicenseSig(p, LIC_PUBKEY))) return { mode: 'invalid', max: LIC_FREE_CARS };
-  const d = p.payload;
-  if (d.s !== sid) return { mode: 'invalid', max: LIC_FREE_CARS, other: true };
-  const until = new Date(d.e + 'T23:59:59');
-  const base = { max: Math.max(LIC_FREE_CARS, Number(d.n) || 0), until, company: d.c || '' };
-  if (isNaN(until)) return { mode: 'invalid', max: LIC_FREE_CARS };
-  if (now <= until) return { mode: 'paid', ...base, soon: until - now < LIC_GRACE_DAYS * 864e5 };
-  if (now - until <= LIC_GRACE_DAYS * 864e5) return { mode: 'grace', ...base, graceEnd: new Date(until.getTime() + LIC_GRACE_DAYS * 864e5) };
-  return { mode: 'expired', max: LIC_FREE_CARS, until };
+/* С версии 24 скрипт таблицы сам проверяет ключ (время — серверов Google) и присылает уже урезанные данные:
+   правка кода в браузере ничего не открывает. Здесь — только перевод его ответа для баннера. */
+function scriptLicense(lim) {
+  const d = v => v ? new Date(v) : undefined;
+  return { ...lim, until: d(lim.until), graceEnd: d(lim.graceEnd), fromScript: true };
 }
