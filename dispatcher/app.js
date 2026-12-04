@@ -11,7 +11,7 @@ let API = (() => {
   try { return localStorage.getItem(API_LS) || (window.APP_CONFIG || {}).api; } catch { return (window.APP_CONFIG || {}).api; }
 })();
 // версия скрипта таблицы, с которой работают приложения; старее — показываем «Обновите скрипт»
-const SCRIPT_MIN = 24;
+const SCRIPT_MIN = 26;
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
 const TYPES = {
@@ -28,6 +28,7 @@ const S = {
   sel: ALL, preset: 'week', from: null, to: null,   // период [from, to)
   tab: 'summary', gran: 'day', logTypes: new Set(Object.keys(TYPES)), logQuery: '',
   sort: {}, loading: false, updated: null, err: '',
+  routes: new Map(), routeInfo: null,     // маршруты плеч «idA|idB» → { km, c: { DE: { k, t, m, f } } } (скрипт v26+)
   quietH: 4,                              // тревога «нет отметок дольше N ч» на смене (0 — не следить)
 };
 
@@ -72,7 +73,7 @@ async function api(action, data = {}) {
       const plain = txt.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       throw new Error(`HTTP ${r.status}: ${plain.slice(0, 200) || L('emptyResp')}`);
     }
-    showScriptVersion(j.v);
+    showScriptVersion(j.v); S.scriptV = Number(j.v) || 0;
     if (!j.ok) {
       const e = new Error(j.error === 'bad_action' ? L('errBadAction') : (j.message || j.error));
       e.code = j.error; throw e;
@@ -115,11 +116,60 @@ async function load(force) {
       }
     }
     ingest(cars, events); S.range = [f, t]; S.updated = new Date();
+    if (S.demo) setRoutes(DEMO.routes(demoData.events), { pending: 0 });
+    else if ((S.scriptV || 0) >= 26) loadRoutes(f, t, 0);
   } catch (e) {
     S.err = e.message;
     if (e.code === 'bad_key') { localStorage.removeItem(KEY_LS); return showLogin(L('badKey', { m: e.message })); }
   } finally { S.loading = false; }
   render();
+}
+
+/* Маршруты между отметками считает скрипт таблицы (openrouteservice), понемногу за запрос — досчитываем повторными запросами. */
+function setRoutes(list, info) {
+  list.forEach(r => S.routes.set(r.a + '|' + r.b, r));
+  S.routeInfo = info;
+}
+let routesTimer = null;
+async function loadRoutes(f, t, n) {
+  clearTimeout(routesTimer);
+  try {
+    const j = await api('routes', { from: f.toISOString(), to: t.toISOString() });
+    setRoutes(j.routes || [], { pending: j.pending || 0, noKey: !!j.noKey });
+    if (j.pending > 0 && !j.noKey && n < 6) routesTimer = setTimeout(() => loadRoutes(f, t, n + 1), 20000);
+  } catch (e) { S.routeInfo = { err: e.message }; }
+  if (S.tab === 'legs' || S.tab === 'cost') render();
+}
+const sameSpot = (a, b) => Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lon - b.lon) < 1e-4;
+/** Км плеча по странам: сумма маршрутов между соседними отметками с GPS от начала до конца плеча. */
+function legRoute(g, a, b) {
+  if (!a || !b) return null;
+  const pts = g.events.filter(e => e.lat != null && e.lon != null && e.ts >= a.ts && e.ts <= b.ts);
+  const res = { km: 0, c: {}, missing: 0, n: 0 };
+  for (let i = 1; i < pts.length; i++) {
+    if (sameSpot(pts[i - 1], pts[i])) continue;
+    const r = S.routes.get(pts[i - 1].id + '|' + pts[i].id);
+    res.n++;
+    if (!r || !r.c) { res.missing++; continue; }
+    res.km += r.km;
+    for (const k in r.c) { const o = res.c[k] = res.c[k] || { k: 0, t: 0, m: 0, f: 0 }; ['k', 't', 'm', 'f'].forEach(x => { o[x] += r.c[k][x] || 0; }); }
+  }
+  return res.n ? res : null;
+}
+const countriesTxt = (r, html) => {
+  if (!r) return html ? '<span class="muted">—</span>' : '';
+  const parts = Object.entries(r.c).sort((x, y) => y[1].k - x[1].k).map(([k, o]) => html
+    ? `<span class="nw"><b>${esc(k)}</b> ${nf(o.k)}${o.t >= 1 ? `<small class="inl">${L('tollShort')} ${nf(o.t)}</small>` : ''}</span>`
+    : `${k} ${Math.round(o.k)} (${L('tollShort')} ${Math.round(o.t)})`);
+  const miss = r.missing ? (html ? `<small class="muted">${L('routesPending', { n: r.missing })}</small>` : ` [${L('routesPending', { n: r.missing })}]`) : '';
+  return (html ? parts.join('<br>') : parts.join('; ')) + miss;
+};
+function routesHint() {
+  const i = S.routeInfo;
+  if (S.demo || !i) return (S.scriptV || 0) < 26 && !S.demo && S.updated ? `<p class="note">${L('routesOld')}</p>` : '';
+  if (i.err) return `<p class="note bad">⚠ ${esc(i.err)}</p>`;
+  if (i.noKey) return `<div class="hintbox">${L('routesNoKey')}</div>`;
+  return i.pending ? `<p class="note">${L('routesWait', { n: i.pending })}</p>` : '';
 }
 
 /* Лицензия: без ключа (или с просроченным) Kabina Dispo показывает первые машины в пределах лимита.
@@ -542,12 +592,14 @@ function viewLegs(gs) {
     { k: 'km', h: L('colKmOdo'), num: 1, html: r => r.km < 0 ? `<span class="bad" title="${L('odoDecr')}">⚠ ${nf(r.km)}</span>` : `<b>${km(r.km)}</b>${r.open ? `<small>${L('asOfNow')}</small>` : ''}`, s: r => r.km, csv: r => Math.round(r.km) },
     { k: 'air', h: L('colAir'), num: 1, html: r => r.air == null ? '—' : km(r.air) + (r.air > 20 && r.km > 0 ? `<small>×${nf(r.km / r.air, 2)}</small>` : ''), s: r => r.air || 0, csv: r => r.air == null ? '' : Math.round(r.air) },
     { k: 'ms', h: L('colTime'), num: 1, html: r => r.ms == null ? '—' : dur(r.ms), s: r => r.ms || 0 },
+    { k: 'ctr', h: L('colCountries'), nw: 1, html: r => countriesTxt(r.route, true), s: r => r.route ? r.route.km : 0, csv: r => countriesTxt(r.route, false) },
   ];
+  rows.forEach(l => { l.route = legRoute(S.byPlate.get(l.plate), l.a, l.b); });
   $('view').innerHTML =
     `<div class="tiles"><div class="tile"><span><i style="background:var(--s-loaded)"></i>${L('loadedMileage')}</span><b>${km(t.loaded)}</b><small>${L('legsN', { n: t.nl })} · ${L('avg', { k: t.nl ? km(t.loaded / t.nl) : '—' })}</small></div>` +
     `<div class="tile"><span><i style="background:var(--s-empty)"></i>${L('emptyMileage')}</span><b>${km(t.empty)}</b><small>${L('legsN', { n: t.ne })} · ${L('avg', { k: t.ne ? km(t.empty / t.ne) : '—' })}</small></div>` +
     `<div class="tile"><span>${L('shareLoaded')}</span><b>${pct(t.loaded, t.loaded + t.empty) ?? '—'}%</b><small>${L('emptyPct', { p: pct(t.empty, t.loaded + t.empty) ?? '—' })}</small></div></div>` +
-    `<div class="bar"><h2>${L('legsFor', { p: periodText() })}</h2>${csvBtn('legs')}</div>` +
+    `<div class="bar"><h2>${L('legsFor', { p: periodText() })}</h2>${csvBtn('legs')}</div>` + routesHint() +
     table('legs', cols, rows, { name: L('tblLegs'), sort: { k: 'a', asc: false } }) +
     `<p class="note">${L('noteLegs')}</p>`;
 }
