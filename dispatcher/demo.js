@@ -88,7 +88,7 @@
         cars.push({ plate, driver, active: true, lastOdo: lastEv ? lastEv.o : null, lastTs: lastEv ? lastEv.t : null,
           shift: last && last.e === 'start' ? { ts: last.t, odometer: last.o } : null,
           // расходы машины, как из листа «Расходы машин»: у одной норма расхода не задана — дизель по заправкам
-          cost: Object.assign({ fix: 3200 + ci * 150, pay: 110, dp: 1.55, ap: 0.6, dn: 29 + ci % 3, an: 5, ax: 5, wt: 40, eu: '6', co2: 1, cur: 'EUR' }, ci === 2 ? { dn: undefined } : {}) });
+          cost: Object.assign({ fix: 3200 + ci * 150, pay: 110, dp: 1.55, ap: 0.6, dn: 29 + ci % 3, an: 5, ax: 5, wt: 40, eu: '6', co2: 1, cur: 'EUR', home: ci % 2 ? 'PL' : undefined }, ci === 2 ? { dn: undefined } : {}) });
       }
     });
     // для языков кроме русского и украинского — латинские названия городов и имена
@@ -119,7 +119,8 @@
           o.k += total / 10; o.t += total / 10 * 0.85; o.m += total / 10 * 0.95;
         }
         Object.values(c).forEach(o => { o.k = Math.round(o.k); o.t = Math.round(o.t); o.m = Math.round(o.m); });
-        out.push({ a: a.i, b: b.i, km: Math.round(total), c });
+        const at = (la, lo) => ISO[CITIES.reduce((x, y) => hav(['', la, lo], y) < hav(['', la, lo], x) ? y : x)[0].split(', ')[1]] || '';
+        out.push({ a: a.i, b: b.i, km: Math.round(total), c, s: at(a.la, a.lo), e: at(b.la, b.lo) });
       }
     });
     return out;

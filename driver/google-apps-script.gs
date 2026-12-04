@@ -78,8 +78,11 @@ const PHOTO_TYPES = { fuel: true, unload: true, load: true };    // к каки�
 const COSTS = 'Расходы машин';
 const COST_HEAD = ['Госномер', 'Постоянные расходы в месяц', 'З/п водителя за день', 'Дизель, цена за л', 'AdBlue, цена за л',
                    'Норма дизеля, л/100 км', 'Норма AdBlue, % от дизеля', 'Оси', 'Полная масса, т', 'Класс Euro', 'Класс CO₂ (Германия)',
-                   'Валюта', 'Примечание'];
-const COST_KEYS = ['plate', 'fix', 'pay', 'dp', 'ap', 'dn', 'an', 'ax', 'wt', 'eu', 'co2', 'cur'];
+                   'Валюта', 'Примечание', 'Круг закрывается разгрузкой в стране (код, напр. PL)'];
+const COST_KEYS = ['plate', 'fix', 'pay', 'dp', 'ap', 'dn', 'an', 'ax', 'wt', 'eu', 'co2', 'cur', '', 'home'];
+// рейсы, объединённые диспетчером в круг вручную
+const ROUNDS = 'Круги';
+const ROUND_HEAD = ['Госномер', 'С разгрузки (ID записи)', 'По разгрузку (ID записи)', 'Объединил', 'Когда'];
 const COST_DEFAULT = 'По умолчанию';
 // свои ставки дорожных сборов компании — перекрывают общую таблицу Kabina (dispatcher/tolls.json)
 const TOLLS = 'Ставки Maut';
@@ -423,8 +426,9 @@ function admin_(req) {
     if (to - from > 400 * 864e5) from = new Date(to.getTime() - 400 * 864e5);
     let events = adminLog_(from, to, req.plate ? String(req.plate) : '');
     if (lim.limited) { const keep = {}; cars.forEach(c => { keep[c.plate] = 1; }); events = events.filter(e => keep[e.p]); }
-    return Object.assign({ ok: true, cars: cars, events: events, tollOwn: tollOwn_(), tz: Session.getScriptTimeZone() }, info);
+    return Object.assign({ ok: true, cars: cars, events: events, tollOwn: tollOwn_(), rounds: rounds_(cars), tz: Session.getScriptTimeZone() }, info);
   }
+  if (req.action === 'round') return Object.assign(roundEdit_(req, cars), info);
   return { ok: false, error: 'bad_action' };
 }
 
@@ -485,7 +489,7 @@ function costSheet_() {
     sh.getRange(1, 1, 1, COST_HEAD.length).setValues([COST_HEAD]).setFontWeight('bold').setBackground('#e8eef9').setWrap(true);
     sh.setFrozenRows(1); sh.setColumnWidth(1, 120); sh.setColumnWidth(COST_HEAD.length, 320);
     sh.appendRow([COST_DEFAULT, '', '', '', '', '', 5, 5, 40, 6, 1, 'EUR',
-      'Действует на все машины. В строке машины заполняйте только то, что отличается. Пустая норма дизеля — расход по заправкам.']);
+      'Действует на все машины. В строке машины заполняйте только то, что отличается. Пустая норма дизеля — расход по заправкам.', '']);
     sh.getRange(2, 1, 1, COST_HEAD.length).setBackground('#f3f6fb');
     try { sh.getRange(1, 1, 1, COST_HEAD.length).protect().setDescription('Заголовки — не переименовывайте и не переставляйте').setWarningOnly(true); } catch (e) {}
   } else {
@@ -520,7 +524,8 @@ function attachCosts_(cars) {
     const p = String(r[0]).trim(); if (!p) return;
     const o = {};
     COST_KEYS.forEach((k, i) => {
-      if (!i) return;
+      if (!i || !k) return;
+      if (k === 'home') { const s = String(r[i]).trim().toUpperCase(); if (/^[A-Z]{2}$/.test(s)) o.home = s; return; }
       if (k === 'cur' || k === 'eu') { const s = String(r[i]).trim(); if (s) o[k] = s.slice(0, 8); }
       else { const x = costNum_(r[i]); if (x !== null) o[k] = x; }
     });
@@ -554,6 +559,39 @@ function tollOwn_() {
   })).filter(o => /^[A-Z]{2}$/.test(o.cc) && (o.r !== null || o.day !== null));
 }
 
+/** Ручные круги машин из лицензии: [{ p, a, b }] — с разгрузки a (не включая) по разгрузку b. */
+function rounds_(cars) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ROUNDS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const ok = {}; cars.forEach(c => { ok[c.plate] = 1; });
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues()
+    .map(r => ({ p: String(r[0]).trim(), a: String(r[1]).trim(), b: String(r[2]).trim() })).filter(o => ok[o.p] && o.a && o.b);
+}
+
+/** Диспетчер объединяет рейсы в круг (op add) или разъединяет (op del). Единственная запись из Kabina Dispo. */
+function roundEdit_(req, cars) {
+  const p = String(req.plate || '').trim(), a = String(req.a || '').trim(), b = String(req.b || '').trim();
+  if (!cars.some(c => c.plate === p) || !/^[\w.-]{1,80}$/.test(a) || !/^[\w.-]{1,80}$/.test(b)) return { ok: false, error: 'bad_request', message: 'Неверный круг' };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'busy', message: 'Таблица занята, попробуйте ещё раз' };
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sh = ss.getSheetByName(ROUNDS);
+    if (!sh) {
+      sh = ss.insertSheet(ROUNDS);
+      sh.getRange(1, 1, 1, ROUND_HEAD.length).setValues([ROUND_HEAD]).setFontWeight('bold').setBackground('#e8eef9');
+      sh.setFrozenRows(1);
+    }
+    const n = sh.getLastRow() - 1, v = n > 0 ? sh.getRange(2, 1, n, 3).getValues() : [];
+    if (req.op === 'del') {
+      for (let i = v.length - 1; i >= 0; i--) if (String(v[i][0]).trim() === p && String(v[i][1]) === a && String(v[i][2]) === b) sh.deleteRow(i + 2);
+    } else if (!v.some(r => String(r[0]).trim() === p && String(r[1]) === a && String(r[2]) === b)) {
+      sh.appendRow([p, a, b, String(req.by || 'Kabina Dispo').slice(0, 60), new Date()]);
+    }
+  } finally { lock.releaseLock(); }
+  return { ok: true, rounds: rounds_(cars) };
+}
+
 function costsMenu() {
   tollSheet_();
   const r = costSheet_();
@@ -569,7 +607,8 @@ function costsMenu() {
    и делим его км по странам, а внутри страны — на платные дороги (tollways, по разметке OpenStreetMap),
    главные дороги (waytype «State Road»: автомагистрали, федеральные и т. п.) и паромы. Результат — в листе «Маршруты». */
 const ROUTES = 'Маршруты';
-const ROUTE_HEAD = ['Откуда (ID записи)', 'Куда (ID записи)', 'Госномер', 'Время отправления', 'Км по маршруту', 'Км по странам', 'Рассчитано', 'Ошибка'];
+const ROUTE_HEAD = ['Откуда (ID записи)', 'Куда (ID записи)', 'Госномер', 'Время отправления', 'Км по маршруту', 'Км по странам', 'Рассчитано', 'Ошибка',
+                    'Страна отправления', 'Страна прибытия'];
 const ORS_URL = 'https://api.openrouteservice.org/v2/directions/driving-hgv/json';
 const ROUTES_PER_CALL = 25;          // за один запрос диспетчера (ограничение openrouteservice — 40 маршрутов в минуту)
 const ROUTE_MAX_KM = 2500;           // плечо по прямой длиннее — скорее всего ошибка GPS, не считаем
@@ -600,7 +639,7 @@ function routesCache_() {
   sh.getRange(2, 1, sh.getLastRow() - 1, ROUTE_HEAD.length).getValues().forEach(r => {
     const k = String(r[0]) + '|' + String(r[1]);
     let c = null; try { c = r[5] ? JSON.parse(r[5]) : null; } catch (e) {}
-    res[k] = { km: Number(r[4]) || 0, c: c, err: String(r[7] || '') };
+    res[k] = { km: Number(r[4]) || 0, c: c, err: String(r[7] || ''), s: String(r[8] || ''), e: String(r[9] || '') };
   });
   return res;
 }
@@ -657,7 +696,8 @@ function routeSplit_(route) {
     o.k += d; if (tl[i] === 1) o.t += d; if (wt[i] === 1) o.m += d; if (wt[i] === 9) o.f += d;
   }
   Object.keys(c).forEach(k => { ['k', 't', 'm', 'f'].forEach(x => { c[k][x] = Math.round(c[k][x] * 10) / 10; }); });
-  return { km: Math.round(total * 10) / 10, c: c };
+  const iso = id => ORS_COUNTRY[id] || '';
+  return { km: Math.round(total * 10) / 10, c: c, s: iso(cn[0]), e: iso(cn[n - 1]) };
 }
 
 /** Посчитать маршруты, которых нет в кеше (не больше ROUTES_PER_CALL). Возвращает число ещё не посчитанных. */
@@ -684,7 +724,7 @@ function computeRoutes_(legs, cache, limit) {
         else o.err = String((js.error && (js.error.message || js.error)) || 'HTTP ' + code).slice(0, 200);
       } catch (e) { o.err = 'HTTP ' + code; }
       cache[l.a.i + '|' + l.b.i] = o;
-      rows.push([l.a.i, l.b.i, l.p, new Date(l.a.t), o.km, o.c ? JSON.stringify(o.c) : '', new Date(), o.err || '']);
+      rows.push([l.a.i, l.b.i, l.p, new Date(l.a.t), o.km, o.c ? JSON.stringify(o.c) : '', new Date(), o.err || '', o.s || '', o.e || '']);
     });
     if (stop) { if (resp.some(r => r.getResponseCode() === 401 || r.getResponseCode() === 403)) logError_('routes', 'openrouteservice: ключ не подошёл'); break; }
   }
@@ -708,7 +748,7 @@ function adminRoutes_(req, cars) {
   const legs = routeLegs_(from, to, plates), cache = routesCache_();
   const pending = computeRoutes_(legs, cache, ROUTES_PER_CALL);
   const out = [];
-  legs.forEach(l => { const r = cache[l.a.i + '|' + l.b.i]; if (r) out.push({ a: l.a.i, b: l.b.i, km: r.km, c: r.c, err: r.err || undefined }); });
+  legs.forEach(l => { const r = cache[l.a.i + '|' + l.b.i]; if (r) out.push({ a: l.a.i, b: l.b.i, km: r.km, c: r.c, s: r.s || undefined, e: r.e || undefined, err: r.err || undefined }); });
   return { ok: true, routes: out, pending: pending, noKey: !orsKey_() };
 }
 

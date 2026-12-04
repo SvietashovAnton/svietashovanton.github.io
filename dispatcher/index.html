@@ -134,6 +134,10 @@ td small { color: var(--muted); display: block; font-size: 11px; }
 .tip i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
 .note { color: var(--muted); font-size: 12px; margin: 8px 2px 0; }
 td small.inl { display: inline; margin-left: 4px; }
+.tag.round { background: rgb(168 85 247 / .18); color: #d8b4fe; }
+.route { margin-top: 2px; line-height: 1.6; }
+button.lnk { border: 0; background: none; color: var(--s-loaded); cursor: pointer; padding: 0; font-size: 12px; text-decoration: underline; }
+.btn:disabled { opacity: .45; cursor: default; }
 .hintbox { border: 1px solid var(--warn); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
 
 /* ---------- вход ---------- */
@@ -194,6 +198,7 @@ td small.inl { display: inline; margin-left: 4px; }
         <button data-t="summary" data-i18n="tabSummary">Сводка</button>
         <button data-t="shifts" data-i18n="tabShifts">Смены</button>
         <button data-t="legs" data-i18n="tabLegs">Гружёный / пустой пробег</button>
+        <button data-t="trips" data-i18n="tabTrips">Рейсы</button>
         <button data-t="fuel" data-i18n="tabFuel">Заправки</button>
         <button data-t="cost" data-i18n="tabCost">Себестоимость</button>
         <button data-t="log" data-i18n="tabLog">Журнал</button>
