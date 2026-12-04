@@ -37,9 +37,15 @@
  *   https://svietashovanton.github.io/dispatcher/?key=… (все машины, только чтение).
  * - «Сменить ключ диспетчера» — старые ссылки перестают работать.
  * - После обновления этого файла: Развернуть → Управление развертываниями → ✏️ → Новая версия.
+ *
+ * СЕБЕСТОИМОСТЬ (лист «Расходы машин», меню «Расходы машин»):
+ * - Строка «По умолчанию» действует на все машины; в строке машины заполняйте только то, что у неё отличается.
+ * - Постоянные расходы в месяц (лизинг, страховка, стоянка…), зарплата водителя за день, цена дизеля и AdBlue,
+ *   нормы расхода (пусто — считаем по заправкам), оси / масса / Euro / CO₂ — для дорожных сборов.
+ * - Диспетчер получает эти данные только для машин, входящих в лицензию.
  */
 
-const SCRIPT_VERSION = 24;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
+const SCRIPT_VERSION = 25;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
 const APP_URL = 'https://svietashovanton.github.io/driver/';
 const SETUP_URL = 'https://svietashovanton.github.io/driver/setup.html';
 const CODE_URL = 'https://raw.githubusercontent.com/SvietashovAnton/svietashovanton.github.io/master/driver/google-apps-script.gs';
@@ -64,6 +70,13 @@ const LOG_HEAD = ['Дата и время', 'Событие', 'Одометр, �
 const L = { ts: 1, type: 2, odo: 3, code: 11, id: 12, liters: 13, adblue: 14, place: 15, photos: 16, pressed: 17 };
 const PLACE_TYPES = { load: true, unload: true, fuel: true };    // для каких событий определять населённый пункт
 const PHOTO_TYPES = { fuel: true, unload: true, load: true };    // к каким событиям можно прикладывать фото (до 3)
+
+const COSTS = 'Расходы машин';
+const COST_HEAD = ['Госномер', 'Постоянные расходы в месяц', 'З/п водителя за день', 'Дизель, цена за л', 'AdBlue, цена за л',
+                   'Норма дизеля, л/100 км', 'Норма AdBlue, % от дизеля', 'Оси', 'Полная масса, т', 'Класс Euro', 'Класс CO₂ (Германия)',
+                   'Валюта', 'Примечание'];
+const COST_KEYS = ['plate', 'fix', 'pay', 'dp', 'ap', 'dn', 'an', 'ax', 'wt', 'eu', 'co2', 'cur'];
+const COST_DEFAULT = 'По умолчанию';
 
 const LABELS = { start: 'Начало смены', end: 'Конец смены', load: 'Загрузка', unload: 'Разгрузка', fuel: 'Заправка' };
 
@@ -391,6 +404,7 @@ function admin_(req) {
   if (!key || String(req.key || '') !== key) return { ok: false, error: 'bad_key', message: 'Неверный ключ диспетчера' };
   // Лицензия проверяется здесь, в скрипте: без действующего ключа диспетчер получает данные только первых машин в пределах лимита.
   const lim = licenseState_(), cars = licensedCars_(fleet_(), lim);
+  attachCosts_(cars);                    // расходы — только машинам из лицензии
   const info = { lic: lim.key, sid: SpreadsheetApp.getActiveSpreadsheet().getId(), lim: licensePublic_(lim) };
   if (req.action === 'fleet') return Object.assign({ ok: true, cars: cars, tz: Session.getScriptTimeZone() }, info);
   if (req.action === 'log') {
@@ -449,6 +463,70 @@ function adminLog_(from, to, plate) {
     res.push(e);
   });
   return res;
+}
+
+/* ===================== Расходы машин (себестоимость) ===================== */
+
+/** Лист «Расходы машин»: создать (с примером «По умолчанию») и дописать госномера, которых в нём нет. */
+function costSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(COSTS);
+  if (!sh) {
+    sh = ss.insertSheet(COSTS);
+    sh.getRange(1, 1, 1, COST_HEAD.length).setValues([COST_HEAD]).setFontWeight('bold').setBackground('#e8eef9').setWrap(true);
+    sh.setFrozenRows(1); sh.setColumnWidth(1, 120); sh.setColumnWidth(COST_HEAD.length, 320);
+    sh.appendRow([COST_DEFAULT, '', '', '', '', '', 5, 5, 40, 6, 1, 'EUR',
+      'Действует на все машины. В строке машины заполняйте только то, что отличается. Пустая норма дизеля — расход по заправкам.']);
+    sh.getRange(2, 1, 1, COST_HEAD.length).setBackground('#f3f6fb');
+    try { sh.getRange(1, 1, 1, COST_HEAD.length).protect().setDescription('Заголовки — не переименовывайте и не переставляйте').setWarningOnly(true); } catch (e) {}
+  } else {
+    const cur = sh.getRange(1, 1, 1, COST_HEAD.length).getValues()[0].map(String);
+    if (cur.join('|') !== COST_HEAD.join('|')) {
+      const moved = cur.findIndex((h, i) => h && h !== COST_HEAD[i] && COST_HEAD.indexOf(h) >= 0);
+      if (moved >= 0) { const e = new Error('Лист «' + COSTS + '» изменён: колонка «' + cur[moved] + '» стоит не на своём месте.'); e.code = 'bad_structure'; throw e; }
+      sh.getRange(1, 1, 1, COST_HEAD.length).setValues([COST_HEAD]).setFontWeight('bold').setBackground('#e8eef9');
+    }
+  }
+  const have = {}, n = sh.getLastRow() - 1;
+  if (n > 0) sh.getRange(2, 1, n, 1).getValues().forEach(r => { have[String(r[0]).trim()] = 1; });
+  const add = fleet_().map(c => c.plate).filter(p => !have[p]).map(p => [p].concat(COST_HEAD.slice(1).map(() => '')));
+  if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, COST_HEAD.length).setValues(add);
+  return { sh: sh, added: add.length };
+}
+
+/** Число из ячейки («1 234,5» → 1234.5); пусто — null. */
+function costNum_(v) {
+  if (v === '' || v === null || v === undefined) return null;
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  const x = Number(String(v).replace(/\s/g, '').replace(',', '.'));
+  return isFinite(x) ? x : null;
+}
+
+/** Каждой машине (уже отобранной по лицензии) — её расходы поверх строки «По умолчанию». */
+function attachCosts_(cars) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(COSTS);
+  if (!sh || sh.getLastRow() < 2) return;
+  const rows = {};
+  sh.getRange(2, 1, sh.getLastRow() - 1, COST_KEYS.length).getValues().forEach(r => {
+    const p = String(r[0]).trim(); if (!p) return;
+    const o = {};
+    COST_KEYS.forEach((k, i) => {
+      if (!i) return;
+      if (k === 'cur' || k === 'eu') { const s = String(r[i]).trim(); if (s) o[k] = s.slice(0, 8); }
+      else { const x = costNum_(r[i]); if (x !== null) o[k] = x; }
+    });
+    rows[p] = o;
+  });
+  const def = rows[COST_DEFAULT] || {};
+  cars.forEach(c => { c.cost = Object.assign({}, def, rows[c.plate] || {}); });
+}
+
+function costsMenu() {
+  const r = costSheet_();
+  SpreadsheetApp.getActiveSpreadsheet().setActiveSheet(r.sh);
+  SpreadsheetApp.getUi().alert('Лист «' + COSTS + '»' + (r.added ? ': добавлено машин — ' + r.added + '.' : ' открыт.') +
+    '\n\nЗаполните строку «' + COST_DEFAULT + '» (действует на все машины), а в строках машин — только то, что отличается. ' +
+    'Себестоимость видна в Kabina Dispo на вкладке «Себестоимость».');
 }
 
 /** Ключ диспетчера этой таблицы. Ключ, скопированный вместе с таблицей-шаблоном, не используется. */
@@ -633,6 +711,7 @@ function onOpen() {
     .addItem('Подготовить таблицу', 'setupMenu')
     .addItem('Создать коды и ссылки', 'generateCodes')
     .addItem('Отчёт по машине', 'reportMenu')
+    .addItem('Расходы машин (себестоимость)', 'costsMenu')
     .addSeparator()
     .addItem('Ссылка для диспетчера', 'dispatcherMenu')
     .addItem('Сменить ключ диспетчера', 'dispatcherResetMenu')
@@ -690,6 +769,7 @@ function setup_() {
     }
   });
   if (!ss.getSheetByName(REPORT)) report_();
+  if (!ss.getSheetByName(COSTS)) costSheet_();
 }
 
 /** Защита от случайной правки (только предупреждение — владелец и скрипт пишут как обычно).
