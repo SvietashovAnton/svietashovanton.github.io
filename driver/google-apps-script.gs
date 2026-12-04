@@ -44,12 +44,16 @@
  *   нормы расхода (пусто — считаем по заправкам), оси / масса / Euro / CO₂ — для дорожных сборов.
  * - Диспетчер получает эти данные только для машин, входящих в лицензию.
  *
+ * ЗАДАНИЯ ВОДИТЕЛЯМ (лист «Задания», создаётся сам): диспетчер в Kabina Dispo задаёт машине загрузку и разгрузку
+ * (страна, индекс, адрес, координаты, сроки), переправы (паром, поезд, туннель, мост), номер заказа и примечание; водитель видит кнопку «Задание», открывает навигацию и нажимает «Принял».
+ * Отметки загрузки/разгрузки привязываются к заданию. Только для машин, входящих в лицензию.
+ *
  * МАРШРУТЫ (для дорожных сборов): меню «Ключ openrouteservice (маршруты)» — бесплатный ключ компании
  * с https://openrouteservice.org/dev/#/signup. Между соседними отметками с GPS скрипт строит грузовой маршрут
  * и запоминает км по странам и по платным дорогам в листе «Маршруты» (каждое плечо — один раз).
  */
 
-const SCRIPT_VERSION = 26;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
+const SCRIPT_VERSION = 27;       // приложения сверяют версию (поле v в ответах) и просят обновить скрипт, если он старее
 const APP_URL = 'https://svietashovanton.github.io/driver/';
 const SETUP_URL = 'https://svietashovanton.github.io/driver/setup.html';
 const CODE_URL = 'https://raw.githubusercontent.com/SvietashovAnton/svietashovanton.github.io/master/driver/google-apps-script.gs';
@@ -105,14 +109,17 @@ function doPost(e) {
     if (!car.active) return out({ ok: false, error: 'disabled', message: 'Автомобиль отключён' });
 
     if (req.action === 'activate' || req.action === 'state') {
-      return out({ ok: true, plate: car.plate, driver: car.driver, state: state_(car) });
+      return out({ ok: true, plate: car.plate, driver: car.driver, state: state_(car), tasks: tasksForCar_(car) });
     }
+    if (req.action === 'tasks') return out({ ok: true, tasks: tasksForCar_(car) });
+    if (req.action === 'taskAck') return out(taskAck_(car, req));
     if (req.action === 'events') {
       lock = LockService.getScriptLock();
       // таблица занята другой записью дольше 25 с — приложение повторит отправку с нарастающей паузой
       if (!lock.tryLock(25000)) { lock = null; return out({ ok: false, error: 'busy', message: 'Сервер занят, повтор через минуту' }); }
       setup_();
       const r = saveEvents_(car, req.events || []);
+      taskLinkEvents_(car, req.events || []);
       return out({ ok: true, saved: r.saved, places: r.places, photos: r.photos, photoErr: r.photoErr, state: state_(car) });
     }
     if (req.action === 'history') {
@@ -409,7 +416,7 @@ function rebuildMenu() {
 }
 
 /* ===================== API для диспетчера =====================
-   Только чтение. Доступ по ключу из свойств скрипта (меню «Ссылка для диспетчера»). */
+   Чтение; запись — только круги (лист «Круги») и задания водителям (лист «Задания»). Доступ по ключу из свойств скрипта (меню «Ссылка для диспетчера»). */
 function admin_(req) {
   const key = adminKey_(false);
   if (!key || String(req.key || '') !== key) return { ok: false, error: 'bad_key', message: 'Неверный ключ диспетчера' };
@@ -426,9 +433,11 @@ function admin_(req) {
     if (to - from > 400 * 864e5) from = new Date(to.getTime() - 400 * 864e5);
     let events = adminLog_(from, to, req.plate ? String(req.plate) : '');
     if (lim.limited) { const keep = {}; cars.forEach(c => { keep[c.plate] = 1; }); events = events.filter(e => keep[e.p]); }
-    return Object.assign({ ok: true, cars: cars, events: events, tollOwn: tollOwn_(), rounds: rounds_(cars), tz: Session.getScriptTimeZone() }, info);
+    return Object.assign({ ok: true, cars: cars, events: events, tollOwn: tollOwn_(), rounds: rounds_(cars), tasks: adminTasks_(cars, from),
+      tz: Session.getScriptTimeZone() }, info);
   }
   if (req.action === 'round') return Object.assign(roundEdit_(req, cars), info);
+  if (req.action === 'task') return Object.assign(adminTaskEdit_(req, cars), info);
   return { ok: false, error: 'bad_action' };
 }
 
@@ -568,7 +577,7 @@ function rounds_(cars) {
     .map(r => ({ p: String(r[0]).trim(), a: String(r[1]).trim(), b: String(r[2]).trim() })).filter(o => ok[o.p] && o.a && o.b);
 }
 
-/** Диспетчер объединяет рейсы в круг (op add) или разъединяет (op del). Единственная запись из Kabina Dispo. */
+/** Диспетчер объединяет рейсы в круг (op add) или разъединяет (op del). */
 function roundEdit_(req, cars) {
   const p = String(req.plate || '').trim(), a = String(req.a || '').trim(), b = String(req.b || '').trim();
   if (!cars.some(c => c.plate === p) || !/^[\w.-]{1,80}$/.test(a) || !/^[\w.-]{1,80}$/.test(b)) return { ok: false, error: 'bad_request', message: 'Неверный круг' };
@@ -590,6 +599,195 @@ function roundEdit_(req, cars) {
     }
   } finally { lock.releaseLock(); }
   return { ok: true, rounds: rounds_(cars) };
+}
+
+/* ===================== Задания (диспетчер → водитель) =====================
+   Диспетчер в Kabina Dispo создаёт задание для машины: номер заказа, точки загрузки и разгрузки (адрес, срок «с — до»),
+   примечание. Приложение водителя забирает задания при открытии и раз в несколько минут (своего сервера для
+   мгновенных уведомлений нет), водитель нажимает «Принял». Отметки загрузки/разгрузки водитель привязывает к точкам
+   задания; когда отмечены все точки, задание выполнено.
+   Лицензия: создать задание и увидеть его в приложении водителя можно только для машин, входящих в лицензию —
+   проверка здесь, в скрипте, а не в приложениях (строки, вписанные в лист вручную, водителю тоже не показываются). */
+const TASKS = 'Задания';
+const TASK_HEAD = ['ID', 'Госномер', 'Номер заказа', 'Загрузка', 'Разгрузка', 'Переправы', 'Примечание', 'Статус', 'Создано', 'Кто создал',
+                   'Изменено', 'Принято водителем', 'Служебное (не менять)'];
+const TK = { id: 1, plate: 2, no: 3, load: 4, unload: 5, cross: 6, note: 7, st: 8, created: 9, by: 10, upd: 11, ack: 12, meta: 13 };
+// переправы: паром, поезд (Rola, Eurotunnel Le Shuttle), платный туннель, платный мост
+const CROSS_KINDS = { ferry: 'Паром', train: 'Поезд', tunnel: 'Туннель', bridge: 'Мост' };
+const TASK_CROSS = 8;
+const TASK_ST = { new: 'Новое', accepted: 'Принято', done: 'Выполнено', cancelled: 'Отменено' };
+const TASK_STOPS = 12, TASK_RECENT_DAYS = 3, TASK_FOR_DRIVER = 20, TASK_SCAN = 3000;
+
+function taskSheet_(create) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(TASKS);
+  if (!sh && create) {
+    sh = ss.insertSheet(TASKS);
+    sh.getRange(1, 1, 1, TASK_HEAD.length).setValues([TASK_HEAD]).setFontWeight('bold').setBackground('#e8eef9');
+    sh.setFrozenRows(1);
+    sh.hideColumns(TK.meta);
+    try { sh.protect().setDescription('Задания создаются в Kabina Dispo — не редактируйте вручную').setWarningOnly(true); } catch (e) { logError_('protect', e); }
+  }
+  return sh;
+}
+
+/** Задания из листа (последние TASK_SCAN строк, если scanAll не задан). */
+function taskRead_(sh, scanAll) {
+  if (!sh || sh.getLastRow() < 2) return [];
+  const last = sh.getLastRow(), from = scanAll ? 2 : Math.max(2, last - TASK_SCAN + 1);
+  const byName = {}; Object.keys(TASK_ST).forEach(k => { byName[TASK_ST[k]] = k; });
+  const iso = v => v instanceof Date && !isNaN(v) ? v.toISOString() : '';
+  return sh.getRange(from, 1, last - from + 1, TASK_HEAD.length).getValues().map((r, i) => {
+    let meta = null;
+    try { meta = JSON.parse(r[TK.meta - 1] || 'null'); } catch (e) { meta = null; }
+    if (!meta || !Array.isArray(meta.s)) return null;
+    return {
+      row: from + i, id: String(r[TK.id - 1]).trim(), plate: String(r[TK.plate - 1]).trim(), no: String(r[TK.no - 1]),
+      note: String(r[TK.note - 1]), st: byName[r[TK.st - 1]] || 'new', created: iso(r[TK.created - 1]), by: String(r[TK.by - 1]),
+      upd: iso(r[TK.upd - 1]), ack: iso(r[TK.ack - 1]), stops: meta.s, cross: Array.isArray(meta.x) ? meta.x : [],
+    };
+  }).filter(t => t && t.id && t.plate);
+}
+
+/** Текст, который Google Таблица не примет за формулу. */
+function cellText_(s) { s = String(s == null ? '' : s); return /^[=+\-@]/.test(s) ? "'" + s : s; }
+
+function taskWrite_(sh, t) {
+  const tz = Session.getScriptTimeZone(), fmt = s => s ? Utilities.formatDate(new Date(s), tz, 'dd.MM HH:mm') : '';
+  const line = s => [s.c, s.z].filter(String).join(' ') + (s.c || s.z ? ', ' : '') + s.a + (s.la !== '' && s.la != null ? ' [' + s.la + ', ' + s.lo + ']' : '') + (s.f || s.u ? ' (' + (s.f ? fmt(s.f) : '') + (s.u ? ' – ' + fmt(s.u) : '') + ')' : '') +
+    (s.ev ? ' ✓ ' + fmt(s.et) : '');
+  const kind = k => t.stops.filter(s => s.t === k).map(line).join('\n');
+  const d = s => s ? new Date(s) : '';
+  const cross = (t.cross || []).map(x => CROSS_KINDS[x.k] + (x.n ? ': ' + x.n : '') + (x.t ? ' (' + fmt(x.t) + ')' : '') +
+    (x.p !== '' && x.p != null ? ' — ' + x.p + ' ' + (x.cur || '') : '')).join('\n');
+  const row = [t.id, cellText_(t.plate), cellText_(t.no), cellText_(kind('load')), cellText_(kind('unload')), cellText_(cross), cellText_(t.note), TASK_ST[t.st],
+               d(t.created), cellText_(t.by), d(t.upd), d(t.ack), JSON.stringify({ s: t.stops, x: t.cross || [] })];
+  if (!t.row) t.row = sh.getLastRow() + 1;
+  sh.getRange(t.row, 1, 1, row.length).setValues([row]);
+  sh.getRange(t.row, TK.created, 1, 1).setNumberFormat('dd.MM.yyyy HH:mm');
+  sh.getRange(t.row, TK.upd, 1, 2).setNumberFormat('dd.MM.yyyy HH:mm');
+}
+
+/** То, что уходит в приложения: короткие ключи. Водителю — без стоимости переправ. */
+function taskPublic_(t, forDriver) {
+  const num = v => v === '' || v == null ? '' : Number(v);
+  return { id: t.id, p: t.plate, no: t.no, note: t.note, st: t.st, cr: t.created, by: t.by, up: t.upd, ack: t.ack,
+           s: t.stops.map(s => ({ t: s.t, a: s.a, c: s.c || '', z: s.z || '', la: num(s.la), lo: num(s.lo), f: s.f || '', u: s.u || '', ev: s.ev || '', et: s.et || '' })),
+           x: (t.cross || []).map(x => forDriver ? { k: x.k, n: x.n || '', t: x.t || '' } : { k: x.k, n: x.n || '', t: x.t || '', p: num(x.p), cur: x.cur || '' }) };
+}
+
+/** Входит ли машина водителя в лицензию (те же правила, что для диспетчера). */
+function carLicensed_(car) {
+  const plate = String(car.plate).trim();
+  return licensedCars_(fleet_(), licenseState_()).some(c => c.plate === plate);
+}
+
+/** Задания машины для приложения водителя: текущие и завершённые за последние дни. */
+function tasksForCar_(car) {
+  if (!carLicensed_(car)) return [];
+  const plate = String(car.plate).trim(), since = new Date(Date.now() - TASK_RECENT_DAYS * 864e5).toISOString();
+  const rank = { new: 0, accepted: 1, done: 2, cancelled: 3 };
+  return taskRead_(taskSheet_(false), false)
+    .filter(t => t.plate === plate && (t.st === 'new' || t.st === 'accepted' || (t.upd || t.created) >= since))
+    .sort((a, b) => rank[a.st] - rank[b.st] || (a.created < b.created ? 1 : -1))
+    .slice(0, TASK_FOR_DRIVER).map(t => taskPublic_(t, true));
+}
+
+/** Водитель нажал «Принял». */
+function taskAck_(car, req) {
+  if (!carLicensed_(car)) return { ok: false, error: 'not_licensed', message: 'Задания недоступны для этой машины' };
+  const id = String(req.id || '').trim(), plate = String(car.plate).trim();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'busy', message: 'Сервер занят, повтор через минуту' };
+  try {
+    const sh = taskSheet_(false), t = taskRead_(sh, false).find(x => x.id === id && x.plate === plate);
+    if (!t) return { ok: false, error: 'task_not_found', message: 'Задание не найдено' };
+    if (t.st === 'new') { t.st = 'accepted'; t.ack = new Date().toISOString(); taskWrite_(sh, t); }
+  } finally { lock.releaseLock(); }
+  return { ok: true, tasks: tasksForCar_(car) };
+}
+
+/** Под блокировкой записи событий: отметки загрузки/разгрузки, которые водитель привязал к точке задания. */
+function taskLinkEvents_(car, events) {
+  const links = events.filter(ev => ev && ev.task && (ev.type === 'load' || ev.type === 'unload') && Number.isInteger(ev.stop));
+  if (!links.length) return;
+  try {
+    const sh = taskSheet_(false);
+    if (!sh || !carLicensed_(car)) return;
+    const plate = String(car.plate).trim(), all = taskRead_(sh, false), changed = {};
+    links.forEach(ev => {
+      const t = all.find(x => x.id === String(ev.task) && x.plate === plate);
+      const s = t && t.st !== 'cancelled' ? t.stops[ev.stop] : null;
+      if (!s || s.t !== ev.type || (s.ev && s.ev !== ev.id)) return;
+      s.ev = String(ev.id); s.et = new Date(ev.ts).toISOString();
+      if (t.st === 'new') { t.st = 'accepted'; t.ack = new Date().toISOString(); }   // водитель уже работает по заданию
+      if (t.stops.every(x => x.ev)) t.st = 'done';
+      changed[t.id] = t;
+    });
+    Object.keys(changed).forEach(k => taskWrite_(sh, changed[k]));
+  } catch (err) { logError_('tasks', err); }      // задание не должно мешать записи отметки
+}
+
+/** Задания для Kabina Dispo: машины из лицензии; текущие и изменённые не раньше from. */
+function adminTasks_(cars, from) {
+  const ok = {}; cars.forEach(c => { ok[c.plate] = 1; });
+  const since = from ? from.toISOString() : '';
+  return taskRead_(taskSheet_(false), true)
+    .filter(t => ok[t.plate] && (t.st === 'new' || t.st === 'accepted' || (t.upd || t.created) >= since)).map(t => taskPublic_(t));
+}
+
+/** Диспетчер создаёт или меняет задание (op save), отменяет (cancel) или закрывает вручную (done). */
+function adminTaskEdit_(req, cars) {
+  const bad = m => ({ ok: false, error: 'bad_request', message: m });
+  const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n);
+  const when = v => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? null : d.toISOString(); };
+  const op = String(req.op || 'save'), id = str(req.id, 40);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'busy', message: 'Таблица занята, попробуйте ещё раз' };
+  try {
+    const sh = taskSheet_(true), all = taskRead_(sh, true), now = new Date().toISOString();
+    let t = id ? all.find(x => x.id === id) : null;
+    if (id && !t) return { ok: false, error: 'task_not_found', message: 'Задание не найдено' };
+    // машину проверяем и у существующего задания: после окончания лицензии её задания менять нельзя
+    const plateOk = p => cars.some(c => c.plate === p);
+    if (t && !plateOk(t.plate)) return { ok: false, error: 'not_licensed', message: 'Машина не входит в лицензию' };
+    if (op === 'cancel' || op === 'done') {
+      if (!t) return bad('Нет задания');
+      if (t.st !== 'done' && t.st !== 'cancelled') { t.st = op === 'cancel' ? 'cancelled' : 'done'; t.upd = now; taskWrite_(sh, t); }
+      return { ok: true, task: taskPublic_(t) };
+    }
+    if (op !== 'save') return bad('Неизвестное действие');
+    const plate = str(req.plate, 40);
+    if (!plateOk(plate)) return { ok: false, error: 'not_licensed', message: 'Машина не входит в лицензию или не найдена' };
+    const raw = Array.isArray(req.stops) ? req.stops : [];
+    if (!raw.length || raw.length > TASK_STOPS) return bad('Нужна хотя бы одна точка (не больше ' + TASK_STOPS + ')');
+    const stops = [];
+    for (let i = 0; i < raw.length; i++) {
+      const s = raw[i] || {}, a = str(s.a, 300), f = when(s.f), u = when(s.u), c = str(s.c, 2).toUpperCase(), z = str(s.z, 12);
+      const hasGeo = s.la !== '' && s.la != null, la = Number(s.la), lo = Number(s.lo);
+      if ((s.t !== 'load' && s.t !== 'unload') || !a || f === null || u === null) return bad('Точка ' + (i + 1) + ': укажите адрес и верное время');
+      if (c && !/^[A-Z]{2}$/.test(c)) return bad('Точка ' + (i + 1) + ': страна — двухбуквенный код (DE, PL…)');
+      if (hasGeo && !(isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180)) return bad('Точка ' + (i + 1) + ': неверные координаты');
+      const old = t && t.stops[i] && t.stops[i].t === s.t ? t.stops[i] : null;     // отметка водителя сохраняется
+      stops.push({ t: s.t, a: a, c: c, z: z, la: hasGeo ? Math.round(la * 1e6) / 1e6 : '', lo: hasGeo ? Math.round(lo * 1e6) / 1e6 : '',
+                   f: f, u: u, ev: old ? old.ev || '' : '', et: old ? old.et || '' : '' });
+    }
+    const rawX = Array.isArray(req.cross) ? req.cross : [];
+    if (rawX.length > TASK_CROSS) return bad('Не больше ' + TASK_CROSS + ' переправ');
+    const cross = [];
+    for (let i = 0; i < rawX.length; i++) {
+      const x = rawX[i] || {}, tt = when(x.t), hasP = x.p !== '' && x.p != null, p = Number(x.p), cur = str(x.cur, 3).toUpperCase();
+      if (!CROSS_KINDS[x.k] || tt === null || (hasP && !(isFinite(p) && p >= 0 && p < 1e6)) || (cur && !/^[A-Z]{3}$/.test(cur)))
+        return bad('Переправа ' + (i + 1) + ': проверьте вид, время и стоимость');
+      cross.push({ k: x.k, n: str(x.n, 120), t: tt, p: hasP ? Math.round(p * 100) / 100 : '', cur: cur });
+    }
+    if (t && t.st === 'done') return bad('Задание уже выполнено');
+    if (!t) t = { id: 'T' + Utilities.getUuid().replace(/-/g, '').slice(0, 9).toUpperCase(), created: now, by: str(req.by, 60) || 'Kabina Dispo', ack: '' };
+    // изменённое задание водитель подтверждает заново
+    Object.assign(t, { plate: plate, no: str(req.no, 60), note: str(req.note, 1000), stops: stops, cross: cross, st: stops.every(x => x.ev) ? 'done' : 'new', ack: '', upd: now });
+    taskWrite_(sh, t);
+    return { ok: true, task: taskPublic_(t) };
+  } finally { lock.releaseLock(); }
 }
 
 function costsMenu() {
@@ -849,7 +1047,8 @@ function licenseVerify_(key) {
   const cache = CacheService.getScriptCache(), ck = 'lic:' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key));
   let ok = cache.get(ck);
   if (ok === null) {
-    ok = licenseSigOk_(parts[0], parts[1]) ? '1' : '0';
+    try { ok = licenseSigOk_(parts[0], parts[1]) ? '1' : '0'; }
+    catch (e) { logError_('license', e); return null; }      // сбой проверки не ломает ответ диспетчеру
     cache.put(ck, ok, 21600);
   }
   if (ok !== '1') return null;
@@ -864,42 +1063,43 @@ function licenseSigOk_(head, sigB64) {
   let sig;
   try { sig = b64u_(sigB64); } catch (e) { return false; }
   if (sig.length !== 64) return false;
-  const P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
-  const N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
-  const G = [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n];
+  const Z0 = BigInt(0), Z1 = BigInt(1);   // литералы 0n/1n редактор Apps Script не принимает
+  const P = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff');
+  const N = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+  const G = [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')];
   const big = bytes => BigInt('0x' + (hex_(bytes) || '0'));
   const r = big(sig.slice(0, 32)), s = big(sig.slice(32));
-  if (r < 1n || r >= N || s < 1n || s >= N) return false;
+  if (r < Z1 || r >= N || s < Z1 || s >= N) return false;
   const Q = [big(b64u_(LIC_PUB.x)), big(b64u_(LIC_PUB.y))];
   const z = big(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, head, Utilities.Charset.US_ASCII));
-  const mod = (a, m) => { a %= m; return a < 0n ? a + m : a; };
+  const mod = (a, m) => { a %= m; return a < Z0 ? a + m : a; };
   const inv = (a, m) => {            // обратный по модулю (расширенный алгоритм Евклида)
-    let [x0, x1, r0, r1] = [0n, 1n, m, mod(a, m)];
+    let [x0, x1, r0, r1] = [Z0, Z1, m, mod(a, m)];
     while (r1) { const q = r0 / r1; [x0, x1] = [x1, x0 - q * x1]; [r0, r1] = [r1, r0 - q * r1]; }
     return mod(x0, m);
   };
   // Точки в якобиевых координатах [X, Y, Z]; Z = 0 — бесконечность.
   const dbl = p => {
-    const [X, Y, Z] = p; if (!Z || !Y) return [0n, 1n, 0n];
-    const YY = Y * Y % P, S = 4n * X * YY % P, ZZ = Z * Z % P, M = 3n * (X - ZZ) * (X + ZZ) % P;
-    const X3 = mod(M * M - 2n * S, P);
-    return [X3, mod(M * (S - X3) - 8n * YY * YY, P), 2n * Y * Z % P];
+    const [X, Y, Z] = p; if (!Z || !Y) return [Z0, Z1, Z0];
+    const YY = Y * Y % P, S = BigInt(4) * X * YY % P, ZZ = Z * Z % P, M = BigInt(3) * (X - ZZ) * (X + ZZ) % P;
+    const X3 = mod(M * M - BigInt(2) * S, P);
+    return [X3, mod(M * (S - X3) - BigInt(8) * YY * YY, P), BigInt(2) * Y * Z % P];
   };
   const add = (p, q) => {
     if (!p[2]) return q; if (!q[2]) return p;
     const Z1Z1 = p[2] * p[2] % P, Z2Z2 = q[2] * q[2] % P;
     const U1 = p[0] * Z2Z2 % P, U2 = q[0] * Z1Z1 % P, S1 = p[1] * q[2] * Z2Z2 % P, S2 = q[1] * p[2] * Z1Z1 % P;
-    if (U1 === U2) return S1 === S2 ? dbl(p) : [0n, 1n, 0n];
+    if (U1 === U2) return S1 === S2 ? dbl(p) : [Z0, Z1, Z0];
     const H = mod(U2 - U1, P), R = mod(S2 - S1, P), HH = H * H % P, HHH = H * HH % P, V = U1 * HH % P;
-    const X3 = mod(R * R - HHH - 2n * V, P);
+    const X3 = mod(R * R - HHH - BigInt(2) * V, P);
     return [X3, mod(R * (V - X3) - S1 * HHH, P), H * p[2] * q[2] % P];
   };
   const w = inv(s, N), u1 = z * w % N, u2 = r * w % N;
-  const g = [G[0], G[1], 1n], q = [Q[0], Q[1], 1n], gq = add(g, q);
-  let acc = [0n, 1n, 0n];
+  const g = [G[0], G[1], Z1], q = [Q[0], Q[1], Z1], gq = add(g, q);
+  let acc = [Z0, Z1, Z0];
   for (let i = 255; i >= 0; i--) {   // u1·G + u2·Q за один проход (приём Шамира)
     acc = dbl(acc);
-    const b1 = (u1 >> BigInt(i)) & 1n, b2 = (u2 >> BigInt(i)) & 1n;
+    const b1 = (u1 >> BigInt(i)) & Z1, b2 = (u2 >> BigInt(i)) & Z1;
     if (b1 && b2) acc = add(acc, gq); else if (b1) acc = add(acc, g); else if (b2) acc = add(acc, q);
   }
   if (!acc[2]) return false;

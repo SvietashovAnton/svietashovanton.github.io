@@ -5,7 +5,7 @@
      (...?code=XXXX&s=ID — ID из адреса https://script.google.com/macros/s/ID/exec), без неё — из config.js.
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
-const APP_VERSION = '26 (04.12.2026)';
+const APP_VERSION = '27 (04.12.2026)';
 /* ---------- адрес сервера компании ---------- */
 const API_KEY = 'ds-api';
 const scriptUrl = id => /^[\w-]{20,200}$/.test(id || '') ? `https://script.google.com/macros/s/${id}/exec` : '';
@@ -219,9 +219,10 @@ const photoN = e => e.photoCount || (e.photos ? e.photos.length : 0);
 
 function render() {
   const bound = !!account;
-  $('bindView').hidden = bound; $('mainView').hidden = !bound || statsOpen || rulesOpen;
-  $('statsView').hidden = !bound || !statsOpen; $('rulesView').hidden = !bound || !rulesOpen;
+  $('bindView').hidden = bound; $('mainView').hidden = !bound || statsOpen || rulesOpen || tasksOpen;
+  $('statsView').hidden = !bound || !statsOpen; $('rulesView').hidden = !bound || !rulesOpen; $('taskView').hidden = !bound || !tasksOpen;
   if (!bound) return;
+  renderTaskBtn();
 
   $('plate').textContent = account.plate || account.code;
   $('driver').textContent = account.driver || '';
@@ -282,8 +283,10 @@ async function bind(code, silent) {
     history.replaceState(null, '', selfUrl(code));
     await loadEvents(); render();
     if (!silent) toast(t('connected', { p: j.plate }));
+    if (j.tasks) applyTasks(j.tasks);
     showGeoNotice();
     sync();
+    if (taskAfterBind) { openTasks(taskAfterBind); taskAfterBind = ''; }
   } catch (e) {
     $('bindErr').textContent = e.code === 'not_found' ? t('errNotFound')
       : e.code === 'disabled' ? t('errDisabled')
@@ -364,6 +367,7 @@ function openEvent(type) {
   const lo = lastOdo();
   $('odoHint').className = 'hint';
   $('odoHint').textContent = lo != null ? t('prevOdo', { v: kmU(lo) }) : '';
+  if (type === 'load' || type === 'unload') fillTaskSelect(type); else $('taskBox').hidden = true;
   $('evSave').disabled = false; $('evSave').textContent = t('save');
   startGPS(); $('evDlg').showModal();
   setTimeout(() => $('evOdo').focus(), 50);
@@ -517,7 +521,10 @@ $('evForm').addEventListener('submit', async ev => {
     ...(when !== pressed ? { pressed: pressed.toISOString() } : {}),
     synced: false,
   };
+  const tv = !$('taskBox').hidden && (curType === 'load' || curType === 'unload') ? $('evTask').value : '';
+  if (tv) { const [id, i] = tv.split('|'); rec.task = id; rec.stop = +i; }
   await putEvent(rec); events.push(rec);
+  if (rec.task) { const x = tasks().find(z => z.id === rec.task); if (x) { markStop(x, rec.stop, rec); saveAccount(); } }
   $('evDlg').close();
   if (navigator.vibrate) navigator.vibrate(40);
   render();
@@ -607,9 +614,12 @@ setInterval(() => { if (!document.hidden) render(); }, 30000); // подсказ
 async function refresh() {
   if (!account) return;
   await sync();
-  if (pending().length) return;
-  try { const j = await api('state', { code: account.code }); applyServerState(j.state); render(); }
-  catch (e) { if (e.code === 'not_found' || e.code === 'disabled') unbind(t('revokedShort')); }
+  if (pending().length || (account.ackQ || []).length) { loadTasks(); return; }
+  try {
+    const j = await api('state', { code: account.code }); applyServerState(j.state);
+    if (j.tasks) { taskFetch = Date.now(); applyTasks(j.tasks); }
+    render();
+  } catch (e) { if (e.code === 'not_found' || e.code === 'disabled') unbind(t('revokedShort')); }
 }
 
 /* ---------- аккаунт / экспорт ---------- */
@@ -659,6 +669,130 @@ $('unbindBtn').addEventListener('click', () => {
 });
 
 document.querySelectorAll('.act').forEach(b => b.addEventListener('click', () => openEvent(b.dataset.type)));
+
+/* ---------- задания от диспетчера ----------
+   Задания лежат в аккаунте на телефоне — видны и без связи. Своего сервера для мгновенных уведомлений нет:
+   задания приходят при открытии приложения и раз в 5 минут, пока оно открыто. «Принял» без связи ждёт в очереди. */
+let tasksOpen = false, taskFetch = 0, taskAfterBind = '';
+const TASK_POLL = 5 * 60e3;
+const tasks = () => (account && account.tasks) || [];
+const taskActive = x => x.st === 'new' || x.st === 'accepted';
+const nextStop = x => x.s.find(s => !s.ev);
+const fmtDT = iso => { if (!iso) return ''; const d = new Date(iso); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)} ${fmtTime(d)}`; };
+const hasGeo = s => s.la !== '' && s.la != null && s.lo !== '' && s.lo != null;
+const stopAddr = s => [[s.c, s.z].filter(Boolean).join(' '), s.a].filter(Boolean).join(', ');
+// навигация: по координатам, если диспетчер их указал, иначе по адресу с индексом и страной
+const navUrl = s => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(hasGeo(s) ? s.la + ',' + s.lo : stopAddr(s))}&travelmode=driving`;
+const CROSS = { ferry: '⛴', train: '🚆', tunnel: '🚇', bridge: '🌉' };
+function stopWhen(s) {
+  const f = s.f ? new Date(s.f) : null, u = s.u ? new Date(s.u) : null;
+  if (f && u) return fmtDT(s.f) + ' – ' + (f.toDateString() === u.toDateString() ? fmtTime(u) : fmtDT(s.u));
+  return f ? t('taskFrom', { t: fmtDT(s.f) }) : u ? t('taskUntil', { t: fmtDT(s.u) }) : '';
+}
+// отметка водителя, которую сервер ещё не получил (запись в очереди), — не теряем при обновлении списка
+function markStop(x, i, ev) {
+  const s = x.s[i]; if (!s) return;
+  Object.assign(s, { ev: ev.id, et: ev.ts, local: true });
+  if (x.st === 'new') { x.st = 'accepted'; x.ack = new Date().toISOString(); }
+  if (x.s.every(z => z.ev)) x.st = 'done';
+}
+function applyTasks(list) {
+  if (!account || !Array.isArray(list)) return;
+  const known = new Set(tasks().map(x => x.id + '|' + x.up)), ackQ = account.ackQ || [];
+  list.forEach(x => {
+    if (ackQ.includes(x.id) && x.st === 'new') x.st = 'accepted';
+    events.filter(e => !e.synced && e.task === x.id && x.s[e.stop] && !x.s[e.stop].ev).forEach(e => markStop(x, e.stop, e));
+  });
+  const fresh = list.filter(x => x.st === 'new' && !known.has(x.id + '|' + x.up));
+  account.tasks = list; if (list.length) account.hadTasks = true;
+  saveAccount();
+  if (fresh.length) { toast(t('taskArrived'), '', 5000); if (navigator.vibrate) navigator.vibrate([80, 60, 80]); }
+  render(); if (tasksOpen) renderTasks();
+}
+async function flushAcks() {
+  for (const id of ((account && account.ackQ) || []).slice()) {
+    try {
+      const j = await api('taskAck', { code: account.code, id });
+      account.ackQ = account.ackQ.filter(x => x !== id); saveAccount();
+      if (j.tasks) applyTasks(j.tasks);
+    } catch (e) {
+      if (['task_not_found', 'not_licensed', 'bad_action'].includes(e.code)) { account.ackQ = account.ackQ.filter(x => x !== id); saveAccount(); }
+      else break;                                          // нет связи — повторим позже
+    }
+  }
+}
+async function loadTasks() {
+  if (!account) return false;
+  await flushAcks();
+  try { const j = await api('tasks', { code: account.code }); taskFetch = Date.now(); applyTasks(j.tasks); return true; }
+  catch (e) { if (e.code === 'not_found' || e.code === 'disabled') unbind(t('revokedShort')); return false; }
+}
+function renderTaskBtn() {
+  const b = $('taskBtn'); b.hidden = !account.hadTasks;
+  if (b.hidden) return;
+  const act = tasks().filter(taskActive), nNew = tasks().filter(x => x.st === 'new').length, cur = act[0], nx = cur && nextStop(cur);
+  b.className = 'taskbtn' + (nNew ? ' new' : '');
+  b.innerHTML = `<svg><use href="#i-task"/></svg><span><b>${t('task')}${cur && cur.no ? ' № ' + esc(cur.no) : ''}</b>` +
+    `<small>${nx ? esc(`${TYPES[nx.t].label}: ${stopAddr(nx)}`) : t('taskNone')}</small></span>` +
+    (nNew ? `<i class="tnew">${t('taskSt_new')}${nNew > 1 ? ' · ' + nNew : ''}</i>` : '') + '<b>›</b>';
+}
+function renderTasks() {
+  const list = tasks();
+  $('taskList').innerHTML = list.length ? list.map(x => {
+    const nx = nextStop(x), on = taskActive(x);
+    const stops = x.s.map(s => {
+      const w = stopWhen(s);
+      return `<li class="${s.ev ? 'done' : s === nx && on ? 'next' : ''}"><span class="ic" style="background:${TYPES[s.t].color}"><svg><use href="#${TYPES[s.t].icon}"/></svg></span>` +
+        `<div class="m"><b>${TYPES[s.t].label}</b><span class="addr">${esc(stopAddr(s))}</span>${w ? `<small>${w}</small>` : ''}` +
+        (hasGeo(s) ? `<small>📍 ${t('taskGeo')}: ${s.la}, ${s.lo}</small>` : '') +
+        `${s.ev ? `<small class="ok">✓ ${t('taskMarked', { t: fmtDT(s.et) })}</small>` : ''}</div>` +
+        (on && !s.ev ? `<a class="navbtn" href="${navUrl(s)}" target="_blank" rel="noopener"><svg><use href="#i-nav"/></svg>${t('taskNav')}</a>` : '<span></span>') + '</li>';
+    }).join('');
+    return `<section class="tcard ${x.st}" id="task-${esc(x.id)}">` +
+      `<div class="th"><b>${x.no ? '№ ' + esc(x.no) : t('task')}</b><span class="tst ${x.st}">${t('taskSt_' + x.st)}</span></div>` +
+      (x.st === 'new' && x.up && x.cr && x.up > x.cr ? `<div class="tchanged">${t('taskChanged')}</div>` : '') +
+      `<ol class="tstops">${stops}</ol>` +
+      ((x.x || []).length ? `<div class="tcross"><b>${t('taskCross')}</b>${x.x.map(c => `<div>${CROSS[c.k] || ''} ${t('cross_' + c.k)}${c.n ? ': ' + esc(c.n) : ''}${c.t ? ` <small>${fmtDT(c.t)}</small>` : ''}</div>`).join('')}</div>` : '') +
+      (x.note ? `<p class="tnote">${esc(x.note)}</p>` : '') +
+      `<div class="tmeta">${t('taskSent', { t: fmtDT(x.up || x.cr) })}${x.ack ? ' · ' + t('taskAckAt', { t: fmtDT(x.ack) }) : ''}</div>` +
+      (x.st === 'new' ? `<button class="btn tack" type="button" data-ack="${esc(x.id)}">${t('taskAck')}</button>` : '') + '</section>';
+  }).join('') : `<div class="stmsg">${t('taskNone')}</div>`;
+}
+async function openTasks(focus) {
+  tasksOpen = true; render(); renderTasks(); window.scrollTo(0, 0);
+  const show = () => { const el = focus && document.getElementById('task-' + focus); if (el) el.scrollIntoView({ block: 'start' }); };
+  show();
+  $('taskMsg').textContent = t('updating');
+  const ok = await loadTasks();
+  $('taskMsg').textContent = ok ? '' : t('offline');
+  if (tasksOpen) { renderTasks(); show(); }
+}
+async function ackTask(id) {
+  const x = tasks().find(z => z.id === id); if (!x || x.st !== 'new') return;
+  x.st = 'accepted'; x.ack = new Date().toISOString();
+  account.ackQ = [...new Set([...(account.ackQ || []), id])]; saveAccount();
+  if (navigator.vibrate) navigator.vibrate(40);
+  render(); renderTasks();
+  await flushAcks();
+  toast((account.ackQ || []).includes(id) ? t('taskAckLocal') : t('taskAcked'), (account.ackQ || []).includes(id) ? 'warn' : '', 5000);
+}
+$('taskBtn').addEventListener('click', () => openTasks());
+$('taskBack').addEventListener('click', () => { tasksOpen = false; render(); });
+$('taskReload').addEventListener('click', () => openTasks());
+$('taskList').addEventListener('click', ev => { const b = ev.target.closest('[data-ack]'); if (b) ackTask(b.dataset.ack); });
+setInterval(() => { if (account && !document.hidden && Date.now() - taskFetch > TASK_POLL) loadTasks(); }, 60e3);
+// окно отметки: к какой точке задания относится загрузка/разгрузка
+function fillTaskSelect(type) {
+  const opts = [];
+  tasks().filter(taskActive).sort((a, b) => (b.st === 'accepted') - (a.st === 'accepted')).forEach(x => x.s.forEach((s, i) => {
+    if (s.t === type && !s.ev) opts.push({ v: x.id + '|' + i, l: (x.no ? '№ ' + x.no + ' · ' : '') + stopAddr(s), first: s === nextStop(x) });
+  }));
+  $('taskBox').hidden = !opts.length;
+  if (!opts.length) return;
+  const def = opts.find(o => o.first) || opts[0];
+  $('evTask').innerHTML = opts.map(o => `<option value="${esc(o.v)}"${o === def ? ' selected' : ''}>${esc(o.l)}</option>`).join('') +
+    `<option value="">${t('taskNoLink')}</option>`;
+}
 
 /* ---------- статистика ----------
    История за 70 дней из таблицы + записи на телефоне (в т.ч. ещё не отправленные). */
@@ -791,7 +925,10 @@ function setLang(l) {
     $('evTitle').textContent = TYPES[curType].label;
     if (TYPES[curType].photos) { $('photoLbl').textContent = t('photosHint', { what: t(TYPES[curType].photos), n: MAX_PHOTOS }); renderThumbs(); }
   }
-  render(); if (statsOpen) renderStats(); if (rulesOpen) renderRules();
+  if ($('evDlg').open && (curType === 'load' || curType === 'unload') && !$('taskBox').hidden) {
+    const v = $('evTask').value; fillTaskSelect(curType); $('evTask').value = v;
+  }
+  render(); if (statsOpen) renderStats(); if (rulesOpen) renderRules(); if (tasksOpen) renderTasks();
 }
 document.addEventListener('click', ev => { const b = ev.target.closest('.langs button'); if (b) setLang(b.dataset.lang); });
 applyStaticI18n();
@@ -810,8 +947,11 @@ applyStaticI18n();
   if (urlCode && (!account || ((account.code !== urlCode || newServer) && !pending().length))) {
     $('bindCode').value = urlCode; render(); return bind(urlCode);
   }
+  const urlTask = (new URLSearchParams(location.search).get('task') || '').trim();
+  if (!account && urlTask) taskAfterBind = urlTask;      // ссылка на задание из WhatsApp/Telegram, телефон ещё не привязан
   if (account) history.replaceState(null, '', selfUrl(account.code));
-  render(); refresh();
+  render();
+  if (account && urlTask) openTasks(urlTask).then(refresh); else refresh();
   if (account) showGeoNotice();     // для уже подключённых телефонов — один раз после обновления
 })();
 /* ---------- обновление приложения ----------
