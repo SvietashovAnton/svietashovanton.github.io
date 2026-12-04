@@ -1,5 +1,6 @@
-const CACHE = 'driver-shift-v19';
-const FILES = ['./', './index.html', './app.js', './i18n.js', './rules.js', './config.js', './manifest.webmanifest', './icon.svg', './help.html'];
+const CACHE = 'driver-shift-v20';
+const FILES = ['./', './index.html', './app.js', './i18n.js', './rules.js', './config.js', './manifest.webmanifest', './icon.svg', './help.html',
+  ...['uk', 'pl', 'en', 'de', 'hu', 'ro', 'cs'].map(l => `./help/i18n/${l}.json`)];
 self.addEventListener('install', e => {
   // cache: 'reload' — мимо HTTP-кэша браузера, чтобы не закэшировать старые файлы
   e.waitUntil(caches.open(CACHE)
