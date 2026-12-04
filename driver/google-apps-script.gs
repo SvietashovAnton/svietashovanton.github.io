@@ -849,7 +849,8 @@ function licenseVerify_(key) {
   const cache = CacheService.getScriptCache(), ck = 'lic:' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, key));
   let ok = cache.get(ck);
   if (ok === null) {
-    ok = licenseSigOk_(parts[0], parts[1]) ? '1' : '0';
+    try { ok = licenseSigOk_(parts[0], parts[1]) ? '1' : '0'; }
+    catch (e) { logError_('license', e); return null; }      // сбой проверки не ломает ответ диспетчеру
     cache.put(ck, ok, 21600);
   }
   if (ok !== '1') return null;
@@ -864,42 +865,43 @@ function licenseSigOk_(head, sigB64) {
   let sig;
   try { sig = b64u_(sigB64); } catch (e) { return false; }
   if (sig.length !== 64) return false;
-  const P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn;
-  const N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
-  const G = [0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n, 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n];
+  const Z0 = BigInt(0), Z1 = BigInt(1);   // литералы 0n/1n редактор Apps Script не принимает
+  const P = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff');
+  const N = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+  const G = [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')];
   const big = bytes => BigInt('0x' + (hex_(bytes) || '0'));
   const r = big(sig.slice(0, 32)), s = big(sig.slice(32));
-  if (r < 1n || r >= N || s < 1n || s >= N) return false;
+  if (r < Z1 || r >= N || s < Z1 || s >= N) return false;
   const Q = [big(b64u_(LIC_PUB.x)), big(b64u_(LIC_PUB.y))];
   const z = big(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, head, Utilities.Charset.US_ASCII));
-  const mod = (a, m) => { a %= m; return a < 0n ? a + m : a; };
+  const mod = (a, m) => { a %= m; return a < Z0 ? a + m : a; };
   const inv = (a, m) => {            // обратный по модулю (расширенный алгоритм Евклида)
-    let [x0, x1, r0, r1] = [0n, 1n, m, mod(a, m)];
+    let [x0, x1, r0, r1] = [Z0, Z1, m, mod(a, m)];
     while (r1) { const q = r0 / r1; [x0, x1] = [x1, x0 - q * x1]; [r0, r1] = [r1, r0 - q * r1]; }
     return mod(x0, m);
   };
   // Точки в якобиевых координатах [X, Y, Z]; Z = 0 — бесконечность.
   const dbl = p => {
-    const [X, Y, Z] = p; if (!Z || !Y) return [0n, 1n, 0n];
-    const YY = Y * Y % P, S = 4n * X * YY % P, ZZ = Z * Z % P, M = 3n * (X - ZZ) * (X + ZZ) % P;
-    const X3 = mod(M * M - 2n * S, P);
-    return [X3, mod(M * (S - X3) - 8n * YY * YY, P), 2n * Y * Z % P];
+    const [X, Y, Z] = p; if (!Z || !Y) return [Z0, Z1, Z0];
+    const YY = Y * Y % P, S = BigInt(4) * X * YY % P, ZZ = Z * Z % P, M = BigInt(3) * (X - ZZ) * (X + ZZ) % P;
+    const X3 = mod(M * M - BigInt(2) * S, P);
+    return [X3, mod(M * (S - X3) - BigInt(8) * YY * YY, P), BigInt(2) * Y * Z % P];
   };
   const add = (p, q) => {
     if (!p[2]) return q; if (!q[2]) return p;
     const Z1Z1 = p[2] * p[2] % P, Z2Z2 = q[2] * q[2] % P;
     const U1 = p[0] * Z2Z2 % P, U2 = q[0] * Z1Z1 % P, S1 = p[1] * q[2] * Z2Z2 % P, S2 = q[1] * p[2] * Z1Z1 % P;
-    if (U1 === U2) return S1 === S2 ? dbl(p) : [0n, 1n, 0n];
+    if (U1 === U2) return S1 === S2 ? dbl(p) : [Z0, Z1, Z0];
     const H = mod(U2 - U1, P), R = mod(S2 - S1, P), HH = H * H % P, HHH = H * HH % P, V = U1 * HH % P;
-    const X3 = mod(R * R - HHH - 2n * V, P);
+    const X3 = mod(R * R - HHH - BigInt(2) * V, P);
     return [X3, mod(R * (V - X3) - S1 * HHH, P), H * p[2] * q[2] % P];
   };
   const w = inv(s, N), u1 = z * w % N, u2 = r * w % N;
-  const g = [G[0], G[1], 1n], q = [Q[0], Q[1], 1n], gq = add(g, q);
-  let acc = [0n, 1n, 0n];
+  const g = [G[0], G[1], Z1], q = [Q[0], Q[1], Z1], gq = add(g, q);
+  let acc = [Z0, Z1, Z0];
   for (let i = 255; i >= 0; i--) {   // u1·G + u2·Q за один проход (приём Шамира)
     acc = dbl(acc);
-    const b1 = (u1 >> BigInt(i)) & 1n, b2 = (u2 >> BigInt(i)) & 1n;
+    const b1 = (u1 >> BigInt(i)) & Z1, b2 = (u2 >> BigInt(i)) & Z1;
     if (b1 && b2) acc = add(acc, gq); else if (b1) acc = add(acc, g); else if (b2) acc = add(acc, q);
   }
   if (!acc[2]) return false;
