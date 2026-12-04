@@ -982,6 +982,14 @@ function onOpen() {
     .addSeparator()
     .addItem('Обновить скрипт (версия ' + SCRIPT_VERSION + ')', 'updateMenu')
     .addToUi();
+  // после обновления скрипта листы себестоимости появляются сами (без меню)
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (ss.getSheetByName(CARS)) {
+      if (!ss.getSheetByName(COSTS)) costSheet_();
+      if (!ss.getSheetByName(TOLLS)) tollSheet_();
+    }
+  } catch (e) { logError_('onOpen', e); }
 }
 
 function setupMenu() { setup_(); SpreadsheetApp.getUi().alert('Готово: листы «Автомобили» и «Журнал» созданы.'); }
