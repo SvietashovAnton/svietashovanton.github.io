@@ -11,7 +11,7 @@ let API = (() => {
   try { return localStorage.getItem(API_LS) || (window.APP_CONFIG || {}).api; } catch { return (window.APP_CONFIG || {}).api; }
 })();
 // версия скрипта таблицы, с которой работают приложения; старее — показываем «Обновите скрипт»
-const SCRIPT_MIN = 21;
+const SCRIPT_MIN = 24;
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
 const TYPES = {
@@ -108,8 +108,11 @@ async function load(force) {
     } else {
       const j = await api('log', { from: f.toISOString(), to: t.toISOString() });
       cars = j.cars; events = j.events;
-      S.lic = await checkLicense(j.lic, j.sid);
-      ({ cars, events } = applyLicense(cars, events, S.lic));
+      if (j.lim) S.lic = scriptLicense(j.lim);           // скрипт v24+: сам проверил ключ и урезал данные
+      else {                                             // скрипт старше v24 лицензию не проверяет — 2 машины до обновления
+        S.lic = LIC_PUBKEY ? { mode: 'old', max: LIC_FREE_CARS } : { mode: 'off', max: Infinity };
+        ({ cars, events } = applyLicense(cars, events, S.lic));
+      }
     }
     ingest(cars, events); S.range = [f, t]; S.updated = new Date();
   } catch (e) {
@@ -138,6 +141,7 @@ function renderLicense() {
     const v = { max: lic.max, n: lic.total, d: dd(lic.until), g: dd(lic.graceEnd) };
     if (lic.mode === 'grace') msg = L('licGrace', { ...v, max: LIC_FREE_CARS });
     else if (lic.limited && lic.mode === 'paid') msg = L('licOver', v);
+    else if (lic.limited && lic.mode === 'old') msg = L('licOld', v);
     else if (lic.limited) msg = (lic.mode === 'invalid' ? L('licInvalid') + ' ' : lic.mode === 'expired' ? L('licExpired', v) + ' ' : '') + L('licFree', v);
     else if (lic.mode === 'paid' && lic.soon) msg = L('licSoon', v);
     if (msg && lic.limited) msg += ' ' + L('licDrivers');
