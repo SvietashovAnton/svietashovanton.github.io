@@ -1,11 +1,27 @@
 'use strict';
 /* Смена водителя.
    - Телефон привязывается к аккаунту автомобиля по коду (персональная ссылка ...?code=XXXX).
-   - Каждая запись сразу отправляется в Google Таблицу (Apps Script, адрес в config.js).
+   - Каждая запись сразу отправляется в Google Таблицу (Apps Script). Адрес скрипта компании приходит в ссылке
+     (...?code=XXXX&s=ID — ID из адреса https://script.google.com/macros/s/ID/exec), без неё — из config.js.
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
-const API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
-const APP_VERSION = '20 (04.12.2026)';
+const APP_VERSION = '21 (04.12.2026)';
+/* ---------- адрес сервера компании ---------- */
+const API_KEY = 'ds-api';
+const scriptUrl = id => /^[\w-]{20,200}$/.test(id || '') ? `https://script.google.com/macros/s/${id}/exec` : '';
+const scriptId = url => ((url || '').match(/\/macros\/s\/([\w-]+)\/exec/) || [])[1] || '';
+const urlApi = scriptUrl(new URLSearchParams(location.search).get('s'));
+let API = '';
+try { API = localStorage.getItem(API_KEY) || ''; } catch {}
+if (!API) API = (window.APP_CONFIG && window.APP_CONFIG.api) || '';
+function setApi(url) { API = url; try { localStorage.setItem(API_KEY, url); } catch {} }
+// адрес для «Добавить на главный экран»: код и сервер остаются в ссылке
+function selfUrl(code) {
+  const q = new URLSearchParams(); if (code) q.set('code', code);
+  const id = scriptId(API); if (id && API !== ((window.APP_CONFIG || {}).api || '')) q.set('s', id);
+  const qs = q.toString(); return location.pathname + (qs ? '?' + qs : '');
+}
+let scriptVer = null;   // версия скрипта таблицы (приходит в ответах сервера, поле v)
 
 const TYPES = {
   start:  { color: 'var(--start)',  icon: 'i-start' },
@@ -60,6 +76,7 @@ async function api(action, data = {}) {
       const plain = txt.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ').trim();
       throw new Error(`HTTP ${r.status}: ${plain.slice(0, 200) || 'empty response'}`);
     }
+    if (j.v) scriptVer = j.v;
     if (!j.ok) { const e = new Error(j.message || j.error || 'Server error'); e.code = j.error; throw e; }
     return j;
   } finally { clearTimeout(tm); }
@@ -241,9 +258,10 @@ async function bind(code, silent) {
     account = { code, plate: j.plate, driver: j.driver, state: j.state || null };
     saveAccount();
     // код остаётся в адресе — при «Добавить на главный экран» приложение откроется уже привязанным
-    history.replaceState(null, '', `?code=${encodeURIComponent(code)}`);
+    history.replaceState(null, '', selfUrl(code));
     await loadEvents(); render();
     if (!silent) toast(t('connected', { p: j.plate }));
+    showGeoNotice();
     sync();
   } catch (e) {
     $('bindErr').textContent = e.code === 'not_found' ? t('errNotFound')
@@ -254,9 +272,17 @@ async function bind(code, silent) {
 }
 $('bindForm').addEventListener('submit', ev => { ev.preventDefault(); bind($('bindCode').value); });
 
+// один раз на телефоне: какие данные уходят в таблицу (GDPR — водитель должен знать о сборе геоданных)
+function showGeoNotice() {
+  try { if (localStorage.getItem('ds-geo-ok')) return; } catch {}
+  const d = $('geoDlg'); if (!d || d.open) return;
+  d.addEventListener('close', () => { try { localStorage.setItem('ds-geo-ok', new Date().toISOString()); } catch {} }, { once: true });
+  d.showModal();
+}
+
 function unbind(reason) {
   account = null; try { localStorage.removeItem(ACC_KEY); } catch {}
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(null, '', selfUrl(''));
   events = [];
   $('bindMsg').textContent = reason || t('bindMsg2');
   render();
@@ -498,7 +524,7 @@ async function refresh() {
 /* ---------- аккаунт / экспорт ---------- */
 $('accBtn').addEventListener('click', () => {
   $('aPlate').textContent = account.plate || '—'; $('aDriver').textContent = account.driver || '—';
-  $('aCode').textContent = account.code; $('aVer').textContent = APP_VERSION; $('aPend').textContent = pending().length + (lastSyncErr ? ` — ${lastSyncErr}` : '');
+  $('aCode').textContent = account.code; $('aVer').textContent = APP_VERSION + (scriptVer ? ` · ${t('scriptVer')} ${scriptVer}` : ''); $('aPend').textContent = pending().length + (lastSyncErr ? ` — ${lastSyncErr}` : '');
   $('accDlg').showModal();
 });
 $('csvBtn').addEventListener('click', () => {
@@ -660,12 +686,19 @@ applyStaticI18n();
 (async () => {
   try { await openDB(); if (account) await loadEvents(); } catch { toast(t('memErr'), 'bad'); }
   const urlCode = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase();
+  // ссылка другой компании (другой сервер): переключаемся, только если всё отправлено
+  const newServer = urlApi && urlApi !== API;
+  if (newServer && (!account || !pending().length)) {
+    setApi(urlApi);
+    if (account && !urlCode) { account = null; events = []; try { localStorage.removeItem(ACC_KEY); } catch {} }
+  }
   // новая ссылка с другим кодом: перепривязываем, но только если всё отправлено
-  if (urlCode && (!account || (account.code !== urlCode && !pending().length))) {
+  if (urlCode && (!account || ((account.code !== urlCode || newServer) && !pending().length))) {
     $('bindCode').value = urlCode; render(); return bind(urlCode);
   }
-  if (account) history.replaceState(null, '', `?code=${encodeURIComponent(account.code)}`);
+  if (account) history.replaceState(null, '', selfUrl(account.code));
   render(); refresh();
+  if (account) showGeoNotice();     // для уже подключённых телефонов — один раз после обновления
 })();
 /* ---------- обновление приложения ----------
    При каждом открытии проверяем новую версию; когда она установилась — перезагружаемся один раз. */

@@ -2,8 +2,16 @@
 /* Приложение диспетчера: все записи из приложений водителей (лист «Журнал» Google Таблицы),
    переключение между машинами, смены, гружёный/пустой пробег, пробег по дням/неделям/месяцам, заправки. */
 
-const API = (window.APP_CONFIG || {}).api;
-const KEY_LS = 'dispatcher-key';
+const KEY_LS = 'dispatcher-key', API_LS = 'dispatcher-api';
+// адрес скрипта компании приходит в ссылке (?key=…&s=ID, ID из https://script.google.com/macros/s/ID/exec), без неё — config.js
+const scriptUrl = id => /^[\w-]{20,200}$/.test(id || '') ? `https://script.google.com/macros/s/${id}/exec` : '';
+let API = (() => {
+  const fromUrl = scriptUrl(new URLSearchParams(location.search).get('s'));
+  if (fromUrl) { try { localStorage.setItem(API_LS, fromUrl); } catch {} return fromUrl; }
+  try { return localStorage.getItem(API_LS) || (window.APP_CONFIG || {}).api; } catch { return (window.APP_CONFIG || {}).api; }
+})();
+// версия скрипта таблицы, с которой работают приложения; старее — показываем «Обновите скрипт»
+const SCRIPT_MIN = 21;
 const $ = id => document.getElementById(id);
 const DAY = 864e5;
 const TYPES = {
@@ -63,6 +71,7 @@ async function api(action, data = {}) {
       const plain = txt.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       throw new Error(`HTTP ${r.status}: ${plain.slice(0, 200) || 'пустой ответ'}`);
     }
+    showScriptVersion(j.v);
     if (!j.ok) {
       const e = new Error(j.error === 'bad_action' ? 'Сервер не знает команд диспетчера — обновите google-apps-script.gs и разверните новую версию' : (j.message || j.error));
       e.code = j.error; throw e;
@@ -70,6 +79,13 @@ async function api(action, data = {}) {
     return j;
   } catch (e) { if (e.name === 'AbortError') throw new Error('Сервер не ответил за 60 с'); throw e; }
   finally { clearTimeout(tm); }
+}
+
+function showScriptVersion(v) {
+  const bar = $('verBar'); if (!bar || S.demo) return;
+  bar.hidden = (Number(v) || 0) >= SCRIPT_MIN;
+  if (!bar.hidden) $('verText').textContent = `Скрипт Google Таблицы устарел (версия ${v || 'до 21'}, нужна ${SCRIPT_MIN} или новее). ` +
+    'Приложения продолжают работать, но новые функции и исправления появятся только после обновления.';
 }
 
 /* ---------- загрузка ---------- */
@@ -572,7 +588,10 @@ function start(key, demo) {
   try { const p = JSON.parse(localStorage.getItem('dispatcher-prefs') || '{}'); if (p.sel) S.sel = p.sel; if (p.tab) S.tab = p.tab; if (p.gran) S.gran = p.gran; if (p.preset && p.preset !== 'custom') S.preset = p.preset; } catch {}
   setPreset(S.preset);
   const u = new URL(location.href), k = u.searchParams.get('key');
-  if (k) { localStorage.setItem(KEY_LS, k); u.searchParams.delete('key'); history.replaceState(null, '', u.pathname + u.search); }
+  if (k || u.searchParams.has('s')) {
+    if (k) localStorage.setItem(KEY_LS, k);
+    u.searchParams.delete('key'); u.searchParams.delete('s'); history.replaceState(null, '', u.pathname + u.search);
+  }
   if (u.searchParams.has('demo')) return start(null, true);
   const saved = k || localStorage.getItem(KEY_LS);
   if (saved) start(saved, false); else showLogin('');

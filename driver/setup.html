@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Установка «Смена» — инструкция для владельца</title>
+<meta name="theme-color" content="#1d4ed8">
+<link rel="icon" href="icon.svg">
+<style>
+:root { --bg: #f4f6fb; --card: #fff; --fg: #111827; --muted: #5b6475; --line: #e3e7ef; --blue: #2563eb; --green: #16a34a; --red: #dc2626; --warn: #b45309; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 800px; margin: 0 auto; padding: 0 16px 60px; }
+a { color: var(--blue); }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 24px; margin: 0 0 12px; display: flex; align-items: center; gap: 12px; }
+h2 .n { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-size: 20px; }
+h3 { font-size: 19px; margin: 20px 0 8px; }
+p { margin: 8px 0; }
+.hero { background: linear-gradient(135deg, #1d4ed8, #7c3aed); color: #fff; padding: 26px 16px; margin: 0 -16px 22px; text-align: center; }
+.hero img { width: 68px; height: 68px; border-radius: 16px; }
+.hero p { font-size: 18px; opacity: .95; margin: 6px 0 0; }
+section { background: var(--card); border-radius: 18px; padding: 20px 18px; margin: 0 0 20px; box-shadow: 0 1px 3px rgb(0 0 0 / .06); }
+ol, ul { padding-left: 24px; } li { margin: 6px 0; }
+.ui { display: inline-block; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 6px; padding: 0 6px; font-weight: 600; white-space: nowrap; }
+.tip { background: #ecfdf5; border-left: 4px solid var(--green); padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+.warn { background: #fffbeb; border-left: 4px solid var(--warn); padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+.bad { background: #fef2f2; border-left: 4px solid var(--red); padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+.toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 0 0 22px; }
+.toc a { background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; text-decoration: none; color: var(--fg); font-weight: 600; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; } td, th { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+code { background: #f1f5f9; padding: 1px 5px; border-radius: 5px; font-size: .92em; word-break: break-all; }
+.muted { color: var(--muted); font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+<div class="hero">
+  <img src="icon.svg" alt="">
+  <h1>Установка «Смена»</h1>
+  <p>Инструкция для владельца транспортной компании · 15 минут · один раз</p>
+</div>
+
+<div class="toc">
+  <a href="#need">Что понадобится</a>
+  <a href="#s1">1. Копия таблицы</a>
+  <a href="#s2">2. Разрешить доступ</a>
+  <a href="#s3">3. Веб-приложение</a>
+  <a href="#s4">4. Мастер установки</a>
+  <a href="#s5">5. Машины и водители</a>
+  <a href="#s6">6. Диспетчер</a>
+  <a href="#rules">Что нельзя менять</a>
+  <a href="#update">Обновление скрипта</a>
+  <a href="#faq">Если что-то не так</a>
+</div>
+
+<section id="need">
+  <h2>Что понадобится</h2>
+  <ul>
+    <li>Компьютер с браузером Chrome (на телефоне настройка неудобна).</li>
+    <li>Google-аккаунт компании. Лучше отдельный рабочий аккаунт, а не личный: все данные (журнал, фото чеков и документов) будут храниться на его Google Диске.</li>
+    <li>До 50 машин хватает обычного бесплатного аккаунта. Для 50–150 машин нужен платный Google Workspace: у обычного аккаунта есть суточные лимиты Google (например, 1 000 определений населённого пункта в сутки).</li>
+  </ul>
+  <div class="tip">Данные остаются у вас: таблица, фото и скрипт находятся в вашем Google-аккаунте. Разработчик «Смены» к ним доступа не имеет.</div>
+</section>
+
+<section id="s1">
+  <h2><span class="n">1</span>Создайте копию таблицы</h2>
+  <ol>
+    <li>Войдите в нужный Google-аккаунт.</li>
+    <li>Откройте ссылку на шаблон таблицы «Смена», которую вы получили при подключении, и нажмите <span class="ui">Создать копию</span>.</li>
+    <li>Назовите копию, например «Смена — Моя компания», и нажмите <span class="ui">Создать копию</span> ещё раз.</li>
+    <li>Обновите страницу браузера. Через несколько секунд справа от меню <span class="ui">Справка</span> появится меню <span class="ui">🚚 Водители</span>.</li>
+  </ol>
+  <details>
+    <summary>Нет ссылки на шаблон? Установка вручную</summary>
+    <ol>
+      <li>Создайте новую Google Таблицу: <a href="https://sheets.new" target="_blank">sheets.new</a>.</li>
+      <li><span class="ui">Расширения</span> → <span class="ui">Apps Script</span>. Удалите всё в редакторе.</li>
+      <li>Откройте <a href="https://raw.githubusercontent.com/SvietashovAnton/svietashovanton.github.io/master/driver/google-apps-script.gs" target="_blank">код скрипта</a>, выделите всё (Ctrl+A), скопируйте и вставьте в редактор. Нажмите 💾 <span class="ui">Сохранить</span>.</li>
+      <li>Вернитесь на вкладку таблицы и обновите её — появится меню <span class="ui">🚚 Водители</span>.</li>
+    </ol>
+  </details>
+</section>
+
+<section id="s2">
+  <h2><span class="n">2</span>Разрешите доступ</h2>
+  <p>Скрипту нужен доступ к таблице, к Google Диску (сохранять фото) и к Картам (определять населённый пункт по GPS).</p>
+  <ol>
+    <li>Меню <span class="ui">🚚 Водители</span> → <span class="ui">Мастер установки (проверить всё)</span>.</li>
+    <li>Появится окно <span class="ui">Требуется авторизация</span> → <span class="ui">OK</span> → выберите свой аккаунт.</li>
+    <li>Google покажет экран <b>«Google не проверил это приложение»</b>. Это нормально: так Google предупреждает о любом скрипте, который вы установили сами. Нажмите <span class="ui">Дополнительные настройки</span> (мелкая ссылка слева внизу) → <span class="ui">Перейти на страницу «…» (небезопасно)</span>.</li>
+    <li>Нажмите <span class="ui">Разрешить</span> (или отметьте все галочки и <span class="ui">Продолжить</span>).</li>
+  </ol>
+  <div class="warn">Почему это безопасно: скрипт находится в вашей собственной таблице и работает от вашего имени. Он не отправляет данные никому, кроме вашей таблицы, вашего Диска и сервисов Google (Карты).</div>
+  <p class="muted">Мастер может сразу попросить адрес веб-приложения — нажмите <span class="ui">Отмена</span> и выполните шаг 3.</p>
+</section>
+
+<section id="s3">
+  <h2><span class="n">3</span>Разверните веб-приложение</h2>
+  <p>Через веб-приложение телефоны водителей и диспетчер связываются с вашей таблицей.</p>
+  <ol>
+    <li><span class="ui">Расширения</span> → <span class="ui">Apps Script</span>.</li>
+    <li>Справа вверху синяя кнопка <span class="ui">Развернуть</span> → <span class="ui">Новое развертывание</span>.</li>
+    <li>Рядом с «Выберите тип» нажмите ⚙ → <span class="ui">Веб-приложение</span>.</li>
+    <li>Заполните:
+      <table>
+        <tr><th>Поле</th><th>Значение</th></tr>
+        <tr><td>Описание</td><td>Смена</td></tr>
+        <tr><td>Выполнять от имени</td><td><b>Я</b> (ваш адрес)</td></tr>
+        <tr><td>У кого есть доступ</td><td><b>Все</b></td></tr>
+      </table>
+    </li>
+    <li><span class="ui">Развернуть</span>. Если Google снова попросит доступ — разрешите, как на шаге 2.</li>
+    <li>Скопируйте <b>URL веб-приложения</b> — длинный адрес, который заканчивается на <code>/exec</code>.</li>
+  </ol>
+  <div class="warn">«У кого есть доступ: Все» не открывает вашу таблицу посторонним. Веб-приложение отвечает только телефонам с действующим кодом машины и диспетчеру с ключом.</div>
+</section>
+
+<section id="s4">
+  <h2><span class="n">4</span>Запустите «Мастер установки»</h2>
+  <ol>
+    <li>Вернитесь на вкладку таблицы → <span class="ui">🚚 Водители</span> → <span class="ui">Мастер установки (проверить всё)</span>.</li>
+    <li>Вставьте адрес <code>…/exec</code> из шага 3 → <span class="ui">OK</span>.</li>
+    <li>Мастер проверит листы, доступ к Диску и Картам, работу веб-приложения, машины и ссылки. Зелёная галочка ✅ — всё в порядке, ⚠️ — под строкой написано, что сделать.</li>
+  </ol>
+  <div class="tip">Мастер можно запускать сколько угодно раз — например, после обновления скрипта или если что-то перестало работать.</div>
+</section>
+
+<section id="s5">
+  <h2><span class="n">5</span>Добавьте машины и отправьте ссылки водителям</h2>
+  <ol>
+    <li>Лист <span class="ui">Автомобили</span>: в каждой строке впишите <b>госномер</b> и <b>водителя</b>.</li>
+    <li><span class="ui">🚚 Водители</span> → <span class="ui">Создать коды и ссылки</span>. В строках появятся код, галочка «Активен» и персональная ссылка.</li>
+    <li>Отправьте каждому водителю его ссылку (Viber, Telegram, WhatsApp, SMS) и инструкцию водителя: <a href="help.html">svietashovanton.github.io/driver/help.html</a>.</li>
+    <li>Водитель открывает ссылку на телефоне и добавляет приложение на главный экран — оно уже привязано к машине и к вашей таблице.</li>
+  </ol>
+  <p>Чтобы отключить телефон (уволился водитель, потерян телефон) — снимите галочку <b>«Активен»</b>. Новый водитель на той же машине — исправьте имя в колонке «Водитель», ссылка остаётся прежней.</p>
+</section>
+
+<section id="s6">
+  <h2><span class="n">6</span>Приложение диспетчера и архив</h2>
+  <ol>
+    <li><span class="ui">🚚 Водители</span> → <span class="ui">Ссылка для диспетчера</span> → откройте ссылку на компьютере диспетчера и добавьте в закладки. Ссылка даёт просмотр всех машин — не пересылайте её водителям.</li>
+    <li>Если ссылка попала не туда: <span class="ui">Сменить ключ диспетчера</span> — старые ссылки перестанут работать.</li>
+    <li><span class="ui">Включить автоархив</span> — 1-го числа каждого месяца записи старше 3 месяцев уходят в отдельные таблицы-архивы, основная таблица остаётся быстрой.</li>
+  </ol>
+</section>
+
+<section id="rules">
+  <h2>Что в таблице можно менять, а что нет</h2>
+  <table>
+    <tr><th>Можно</th><th>Нельзя</th></tr>
+    <tr>
+      <td>
+        <ul>
+          <li>Госномер и водителя в листе «Автомобили»</li>
+          <li>Галочку «Активен»</li>
+          <li>Добавлять новые строки машин</li>
+          <li>Добавлять свои листы и графики</li>
+          <li>Выбирать машину и период в листе «Отчёт по машине»</li>
+        </ul>
+      </td>
+      <td>
+        <ul>
+          <li>Переставлять, удалять и переименовывать колонки и листы «Автомобили», «Журнал»</li>
+          <li>Править или удалять строки «Журнала»</li>
+          <li>Менять код и ссылку машины вручную</li>
+          <li>Показывать скрытую колонку «Служебное» и менять её</li>
+        </ul>
+      </td>
+    </tr>
+  </table>
+  <p>Важные места защищены: Google покажет предупреждение перед правкой. Если колонки всё же переставили, приложение перестанет записывать данные (записи подождут на телефонах) и покажет, что случилось.</p>
+  <h3>Как вернуть таблицу</h3>
+  <ol>
+    <li>Сразу после ошибки: <span class="ui">Ctrl+Z</span> (Правка → Отменить).</li>
+    <li>Позже: <span class="ui">Файл</span> → <span class="ui">История версий</span> → <span class="ui">Смотреть историю версий</span> → выберите время до изменения → <span class="ui">Восстановить эту версию</span>.</li>
+    <li>Затем <span class="ui">Мастер установки</span> и <span class="ui">Пересчитать состояние машин</span>.</li>
+  </ol>
+</section>
+
+<section id="update">
+  <h2>Обновление скрипта</h2>
+  <p>Приложения водителя и диспетчера обновляются сами. Скрипт в таблице обновляется вручную — не чаще раза в квартал. Когда он устареет, диспетчер увидит жёлтую полосу «Скрипт Google Таблицы устарел».</p>
+  <ol>
+    <li>Откройте <a href="https://raw.githubusercontent.com/SvietashovAnton/svietashovanton.github.io/master/driver/google-apps-script.gs" target="_blank">новый код скрипта</a>, выделите всё (Ctrl+A) и скопируйте.</li>
+    <li>В таблице: <span class="ui">Расширения</span> → <span class="ui">Apps Script</span> → выделите весь старый код (Ctrl+A) → вставьте новый → 💾 <span class="ui">Сохранить</span>.</li>
+    <li><span class="ui">Развернуть</span> → <span class="ui">Управление развертываниями</span> → ✏️ (карандаш) → Версия: <span class="ui">Новая версия</span> → <span class="ui">Развернуть</span>.</li>
+  </ol>
+  <p>Адрес веб-приложения не меняется — водителям и диспетчеру ничего делать не нужно. После обновления обновите вкладку с таблицей и запустите <span class="ui">Мастер установки</span>: если Google попросит доступ ещё раз, разрешите, как на шаге 2.</p>
+  <div class="bad">Не создавайте <b>новое</b> развертывание при обновлении — у него будет другой адрес, и старые ссылки водителей перестанут работать. Только ✏️ → «Новая версия».</div>
+</section>
+
+<section id="faq">
+  <h2>Если что-то не так</h2>
+  <h3>Водитель пишет «Код не найден»</h3>
+  <p>Проверьте, что он открыл именно свою ссылку из колонки «Ссылка для установки», а не набрал код вручную в чужом приложении. Если ссылка старого вида (без <code>&amp;s=</code>), выполните «Создать коды и ссылки» и отправьте новую.</p>
+  <h3>Записи не приходят в таблицу</h3>
+  <p>Запустите «Мастер установки». Проверьте лист «Ошибки» — там записаны сбои с текстом ошибки. Записи не теряются: они ждут на телефоне и отправятся, когда проблема будет исправлена.</p>
+  <h3>Нет населённого пункта у загрузки</h3>
+  <p>Исчерпан суточный лимит Google Карт или в момент нажатия не было GPS. Запись сохранена, остальные данные на месте.</p>
+  <h3>Нужна помощь</h3>
+  <p>Отправьте в поддержку текст из «Мастера установки» и последние строки листа «Ошибки». Можно заказать установку под ключ — по видеосвязи за 20 минут.</p>
+</section>
+
+<section id="template">
+  <h2>Для разработчика: как подготовить шаблон</h2>
+  <ol>
+    <li>Новая таблица → вставить свежий код скрипта → «Подготовить таблицу».</li>
+    <li><b>Не</b> разворачивать веб-приложение, <b>не</b> создавать ссылку диспетчера и не добавлять машины в шаблоне.</li>
+    <li>Доступ к таблице: «Все, у кого есть ссылка» — <b>Читатель</b>.</li>
+    <li>Ссылка для клиентов: адрес таблицы, в котором <code>/edit…</code> заменено на <code>/copy</code>. Копия получает таблицу вместе со скриптом.</li>
+    <li>Ключ диспетчера и адрес веб-приложения привязаны к конкретной таблице: даже если они случайно окажутся в шаблоне, в копии клиента они не сработают.</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>
