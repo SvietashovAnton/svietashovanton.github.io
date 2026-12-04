@@ -5,7 +5,7 @@
      (...?code=XXXX&s=ID — ID из адреса https://script.google.com/macros/s/ID/exec), без неё — из config.js.
    - Без связи запись сохраняется на телефоне и досылается автоматически. */
 
-const APP_VERSION = '24 (04.12.2026)';
+const APP_VERSION = '25 (04.12.2026)';
 /* ---------- адрес сервера компании ---------- */
 const API_KEY = 'ds-api';
 const scriptUrl = id => /^[\w-]{20,200}$/.test(id || '') ? `https://script.google.com/macros/s/${id}/exec` : '';
@@ -376,7 +376,8 @@ let photos = [];          // dataURL сжатых JPEG
 function renderThumbs() {
   $('thumbs').innerHTML = photos.map((p, i) =>
     `<div class="thumb"><img src="${p}" alt=""><button type="button" data-del="${i}" aria-label="${t('del')}">×</button></div>`).join('') +
-    (photos.length < MAX_PHOTOS ? `<div class="addbox">` +
+    (photos.length < MAX_PHOTOS ? `<div class="addbox${canScan() ? ' three' : ''}">` +
+      (canScan() ? `<button type="button" class="addph scan" id="addScan"><svg><use href="#i-img"/></svg>${t('scan')}</button>` : '') +
       `<button type="button" class="addph cam" id="addCam"><svg><use href="#i-cam"/></svg>${t('camera')}</button>` +
       `<button type="button" class="addph" id="addGal"><svg><use href="#i-img"/></svg>${t('gallery')}</button></div>` : '');
 }
@@ -385,6 +386,7 @@ $('thumbs').addEventListener('click', ev => {
   if (del) { photos.splice(Number(del.dataset.del), 1); renderThumbs(); return; }
   if (ev.target.closest('#addCam')) $('photoCam').click();
   if (ev.target.closest('#addGal')) $('photoInput').click();
+  if (ev.target.closest('#addScan')) { $('photoScan').click(); if (navigator.onLine) KabinaScan.loadCV().catch(() => {}); } // модуль грузим, пока водитель снимает
 });
 const onPhotos = async ev => {
   const files = [...ev.target.files].slice(0, MAX_PHOTOS - photos.length);
@@ -396,6 +398,71 @@ const onPhotos = async ev => {
 };
 $('photoInput').addEventListener('change', onPhotos);
 $('photoCam').addEventListener('change', onPhotos);  // съёмка камерой прямо из приложения
+
+/* ---------- сканер документа: края листа, выравнивание, ч/б (scan-core.js, OpenCV загружается при первом скане) ---------- */
+const canScan = () => curType === 'unload' || curType === 'fuel';
+const SC = { full: null, pts: null, mode: 'bw', aspect: 0, drag: null };
+$('photoScan').addEventListener('change', async ev => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  $('scanHint').textContent = t('scanLoading'); $('scanOk').disabled = true;
+  SC.aspect = curType === 'unload' ? 1.4142 : 0;          // CMR — лист A4, чек — как снято
+  segOn('scanFmt', 'a', String(SC.aspect)); segOn('scanMode', 'm', SC.mode);
+  let img;
+  try { [, img] = await Promise.all([KabinaScan.loadCV(), loadImage(f)]); }
+  catch {
+    // без модуля — обычное фото, чтобы документ не потерялся
+    try { photos.push(await compressPhoto(f)); renderThumbs(); } catch {}
+    return toast(t('scanFail'), 'warn', 6000);
+  }
+  const k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
+  SC.full = c;
+  let found = null; try { found = KabinaScan.detectCorners(c); } catch {}
+  const m = Math.round(Math.min(c.width, c.height) * 0.05);
+  SC.pts = found || [{ x: m, y: m }, { x: c.width - m, y: m }, { x: c.width - m, y: c.height - m }, { x: m, y: c.height - m }];
+  $('scanHint').textContent = found ? t('scanHint') : t('scanNotFound');
+  $('scanOk').disabled = false;
+  $('scanDlg').showModal(); drawScan();
+});
+function loadImage(file) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+}
+function segOn(id, key, val) { $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset[key] === val)); }
+function drawScan() {
+  const v = $('scanView'), c = SC.full, k = Math.min(1, 1000 / Math.max(c.width, c.height));
+  v.width = Math.round(c.width * k); v.height = Math.round(c.height * k);
+  const g = v.getContext('2d'); g.drawImage(c, 0, 0, v.width, v.height);
+  const path = () => { g.beginPath(); SC.pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x * k, p.y * k)); g.closePath(); };
+  g.fillStyle = 'rgb(0 0 0 / .45)'; g.beginPath(); g.rect(0, 0, v.width, v.height);
+  SC.pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x * k, p.y * k)); g.closePath(); g.fill('evenodd');
+  g.strokeStyle = '#f5a524'; g.lineWidth = Math.max(2, v.width / 300); path(); g.stroke();
+  // ручки углов создаём один раз и только двигаем — иначе палец «теряет» ручку при перетаскивании
+  const st = $('scanStage'), r = v.getBoundingClientRect(), sr = st.getBoundingClientRect(), sx = r.width / c.width;
+  let hs = st.querySelectorAll('.h');
+  if (hs.length !== 4) { hs.forEach(h => h.remove()); for (let i = 0; i < 4; i++) { const h = document.createElement('div'); h.className = 'h'; h.dataset.i = i; st.appendChild(h); } hs = st.querySelectorAll('.h'); }
+  SC.pts.forEach((p, i) => { hs[i].style.left = (r.left - sr.left + p.x * sx) + 'px'; hs[i].style.top = (r.top - sr.top + p.y * sx) + 'px'; });
+}
+$('scanStage').addEventListener('pointerdown', e => { const h = e.target.closest('.h'); if (!h) return; SC.drag = +h.dataset.i; h.setPointerCapture(e.pointerId); });
+$('scanStage').addEventListener('pointermove', e => {
+  if (SC.drag === null) return;
+  const r = $('scanView').getBoundingClientRect(), s = SC.full.width / r.width;
+  SC.pts[SC.drag] = { x: Math.max(0, Math.min(SC.full.width, (e.clientX - r.left) * s)), y: Math.max(0, Math.min(SC.full.height, (e.clientY - r.top) * s)) };
+  drawScan();
+});
+$('scanStage').addEventListener('pointerup', () => { SC.drag = null; });
+$('scanMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { SC.mode = b.dataset.m; segOn('scanMode', 'm', SC.mode); } });
+$('scanFmt').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { SC.aspect = +b.dataset.a; segOn('scanFmt', 'a', b.dataset.a); } });
+$('scanOk').addEventListener('click', () => {
+  try {
+    // ширина до 1240 px (A4 при 150 dpi): текст читается, файл 80–150 КБ
+    const out = KabinaScan.warpDoc(SC.full, SC.pts, SC.mode, SC.aspect, 1240);
+    photos.push(out.toDataURL('image/jpeg', SC.mode === 'bw' ? 0.7 : 0.72));
+    renderThumbs();
+  } catch { toast(t('photoErr'), 'bad'); }
+  $('scanDlg').close();
+});
+$('scanDlg').addEventListener('close', () => { SC.full = null; });
 // уменьшаем до 1280 px по длинной стороне, JPEG 0.65 → обычно 80–180 КБ (документы читаются, Диск заполняется вдвое медленнее)
 function compressPhoto(file) {
   return new Promise((res, rej) => {
